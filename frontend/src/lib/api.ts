@@ -129,6 +129,43 @@ async function upload<T>(path: string, field: string, file: Blob, filename: stri
   return data as T;
 }
 
+// ---------- Feed and swipes (backend: KAN-52, KAN-53) ----------
+
+/** Another student's public profile in the feed: no email and no date of birth. */
+export type FeedItem = Omit<Profile, "birthDate" | "onboarded"> & {
+  /** 0–100, from habits, budget and housing (formula on the backend) */
+  compatibility: number;
+  /** Has an active «Буст» — shown first in the feed */
+  boosted: boolean;
+};
+
+export type FeedFilters = {
+  university?: string;
+  roommateGender?: "male" | "female" | "any";
+  housing?: "dorm" | "flat" | "any";
+  budgetFrom?: number;
+  budgetTo?: number;
+  course?: number;
+};
+
+export type Match = { id: string; user: Pick<FeedItem, "id" | "name" | "photos"> };
+
+/** Builds `?limit=10&housing=flat…` and skips empty values. */
+function query(params: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+  return q.toString();
+}
+
+export const feedApi = {
+  /** Next students to swipe. The backend already skips me, people I swiped and blocked users. */
+  list: (limit = 10, filters: FeedFilters = {}) =>
+    request<{ items: FeedItem[] }>(`/feed?${query({ limit, ...filters })}`, { auth: true }),
+  /** «Так» / «Ні». Returns the match when the like is mutual; 409 if this person was already swiped. */
+  swipe: (targetId: string, liked: boolean) =>
+    request<{ match: Match | null }>("/swipes", { method: "POST", body: { targetId, liked }, auth: true }),
+};
+
 export const profileApi = {
   get: () => request<Profile>("/profile/me", { auth: true }),
   update: (body: ProfileUpdate) => request<Profile>("/profile/me", { method: "PUT", body, auth: true }),

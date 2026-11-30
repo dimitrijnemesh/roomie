@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { AppHome } from "./AppHome";
+import { Feed } from "./Feed";
 
 export const metadata: Metadata = { title: "Стрічка — Roomie" };
 
 export default function AppPage() {
-  return <AppHome />;
+  return <Feed />;
 }
