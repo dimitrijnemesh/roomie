@@ -19,8 +19,55 @@ model User {
   createdAt    DateTime @default(now())
   profile      Profile?
   photos       Photo[]
+  swipesMade   Swipe[]  @relation("SwipeFrom")
+  swipesGot    Swipe[]  @relation("SwipeTo")
+  matchesAsA   Match[]  @relation("MatchUserA")
+  matchesAsB   Match[]  @relation("MatchUserB")
+  boost        Boost?
 
   @@map("users")
+}
+
+/// One swipe per ordered pair. The primary key (fromId, toId) also serves the feed's
+/// "who have I already swiped" lookup and the "did they like me back" check.
+model Swipe {
+  fromId    String
+  from      User     @relation("SwipeFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        User     @relation("SwipeTo", fields: [toId], references: [id], onDelete: Cascade)
+  liked     Boolean
+  createdAt DateTime @default(now())
+
+  @@id([fromId, toId])
+  @@index([toId])
+  @@map("swipes")
+}
+
+/// A mutual like. The smaller user id is always userAId (CHECK constraint in the migration),
+/// so each pair can exist only once.
+model Match {
+  id        String   @id @default(cuid())
+  userAId   String
+  userA     User     @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userBId   String
+  userB     User     @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+  @@map("matches")
+}
+
+/// Paid «Буст». One row per user; buying again extends `until`.
+model Boost {
+  userId String   @id
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// week
+  plan   String
+  until  DateTime
+
+  @@index([until])
+  @@map("boosts")
 }
 
 model Profile {
