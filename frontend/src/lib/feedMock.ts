@@ -128,6 +128,11 @@ export async function mockFeed(limit: number, filters: FeedFilters = {}): Promis
   const items = PEOPLE.filter((p) => !swiped.has(p.id))
     .filter((p) => !filters.university || p.university === filters.university)
     .filter((p) => !filters.course || p.course === filters.course)
+    .filter((p) => !filters.roommateGender || filters.roommateGender === "any" || p.gender === filters.roommateGender)
+    .filter((p) => !filters.housing || filters.housing === "any" || p.looking?.housing === "any" || p.looking?.housing === filters.housing)
+    // Budgets overlap: their «від» is not above my «до» and their «до» is not below my «від»
+    .filter((p) => filters.budgetTo === undefined || (p.looking?.budget?.[0] ?? 0) <= filters.budgetTo)
+    .filter((p) => filters.budgetFrom === undefined || (p.looking?.budget?.[1] ?? Infinity) >= filters.budgetFrom)
     .sort((a, b) => Number(b.boosted) - Number(a.boosted) || b.compatibility - a.compatibility)
     .slice(0, limit);
   // `likedMe` is test-only: the real API never tells who liked you before the match.

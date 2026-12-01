@@ -4,8 +4,10 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageLoading, useApp } from "@/components/AppShell";
 import { FeedCard } from "@/components/FeedCard";
-import { Alert, Button } from "@/components/ui";
-import { ApiError, feedApi, type FeedItem, type Match } from "@/lib/api";
+import { FeedFiltersPanel } from "@/components/FeedFilters";
+import { Alert, Button, Spinner } from "@/components/ui";
+import { ApiError, feedApi, type FeedFilters, type FeedItem, type Match } from "@/lib/api";
+import { cleanFilters, countFilters, loadFilters, saveFilters } from "@/lib/feedFilters";
 import { FEED_MOCK, mockFeed, mockSwipe } from "@/lib/feedMock";
 
 const BATCH = 10; // cards per `GET /feed`
@@ -13,13 +15,13 @@ const REFILL_AT = 3; // load the next batch when this many cards are left
 const SWIPE_DISTANCE = 120; // px: drag further than this and let go = swipe
 const SWIPE_SPEED = 600; // px/s: a quick flick counts even if it is short
 
-const loadFeed = (limit: number) => (FEED_MOCK ? mockFeed(limit) : feedApi.list(limit));
+const loadFeed = (limit: number, filters: FeedFilters) => (FEED_MOCK ? mockFeed(limit, filters) : feedApi.list(limit, filters));
 const sendSwipe = (id: string, liked: boolean) => (FEED_MOCK ? mockSwipe(id, liked) : feedApi.swipe(id, liked));
 
 /** Typing in a field or using a menu must not swipe. */
 function isTyping(target: EventTarget | null) {
   const el = target as HTMLElement | null;
-  return !!el?.closest("input, textarea, select, [contenteditable], [role='menu']");
+  return !!el?.closest("input, textarea, select, [contenteditable], [role='menu'], [role='dialog']");
 }
 
 /**
@@ -27,14 +29,18 @@ function isTyping(target: EventTarget | null) {
  * or the ← → keys. Cards come in batches; the next batch is loaded before the current one runs out.
  */
 export function Feed() {
-  const ready = !!useApp();
+  const app = useApp();
+  const ready = !!app;
   const [queue, setQueue] = useState<FeedItem[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string>();
   const [match, setMatch] = useState<Match | null>(null);
+  const [filters, setFilters] = useState<FeedFilters>(loadFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const loading = useRef(false);
+  const version = useRef(0); // +1 when filters change: answers to older requests are thrown away
   const busy = useRef(false); // a card is flying away — ignore new swipes until it's gone
   const swiped = useRef(new Set<string>()); // never show a swiped person again, even if a batch returns them
   const dragged = useRef(false);
@@ -50,8 +56,10 @@ export function Feed() {
   const loadMore = useCallback(async () => {
     if (loading.current) return;
     loading.current = true;
+    const v = version.current;
     try {
-      const { items } = await loadFeed(BATCH);
+      const { items } = await loadFeed(BATCH, filters);
+      if (v !== version.current) return; // filters changed while loading — this batch is for the old ones
       setQueue((q) => {
         const inQueue = new Set(q.map((i) => i.id));
         return [...q, ...items.filter((i) => !inQueue.has(i.id) && !swiped.current.has(i.id))];
@@ -60,14 +68,30 @@ export function Feed() {
       setStatus("ready");
       setError(undefined);
     } catch (e) {
+      if (v !== version.current) return;
       setError(e instanceof ApiError ? e.message : "Не вдалося завантажити анкети");
       setStatus((s) => (s === "loading" ? "error" : s));
     } finally {
-      loading.current = false;
+      if (v === version.current) loading.current = false;
     }
-  }, []);
+  }, [filters]);
 
-  // First batch, once the user is loaded.
+  /** New filters: save them, clear the cards and load the feed again (the effect below does it). */
+  function applyFilters(next: FeedFilters) {
+    const clean = cleanFilters(next, app?.profile.looking ?? null);
+    saveFilters(clean);
+    version.current++;
+    loading.current = false;
+    setFiltersOpen(false);
+    setQueue([]);
+    setHasMore(true);
+    setMatch(null);
+    setError(undefined);
+    setStatus("loading");
+    setFilters(clean);
+  }
+
+  // First batch once the user is loaded, and again after the filters change.
   useEffect(() => {
     if (ready) void loadMore();
   }, [ready, loadMore]);
@@ -124,17 +148,49 @@ export function Feed() {
     return () => window.removeEventListener("keydown", onKey);
   }, [swipe]);
 
-  if (!ready || status === "loading") return <PageLoading />;
+  if (!app) return <PageLoading />;
 
   const [top, next] = queue;
+  const activeFilters = countFilters(filters);
 
   return (
     // overflow-x-clip: a card flying off the screen must not add a horizontal scrollbar
     <main className="flex flex-1 flex-col items-center gap-4 overflow-x-clip px-4 py-4 sm:py-8">
-      {FEED_MOCK && (
-        <p className="w-full max-w-sm rounded-2xl bg-mint-tint px-4 py-2 text-center text-xs text-body">
-          Тестові анкети: стрічка ще не підключена до бекенду
-        </p>
+      <div className="flex w-full max-w-sm items-center gap-3">
+        {FEED_MOCK ? (
+          <p className="flex-1 rounded-2xl bg-mint-tint px-3 py-2 text-xs text-body">Тестові анкети: стрічка ще не підключена до бекенду</p>
+        ) : (
+          <span className="flex-1" />
+        )}
+        <button
+          type="button"
+          onClick={() => setFiltersOpen(true)}
+          aria-haspopup="dialog"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border-2 border-line bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-mint focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-mint-dark"
+        >
+          <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <path d="M4 6h16M7 12h10M10 18h4" />
+          </svg>
+          Фільтри
+          {activeFilters > 0 && (
+            <>
+              <span className="flex size-5 items-center justify-center rounded-full bg-mint text-xs font-bold" aria-hidden>
+                {activeFilters}
+              </span>
+              <span className="sr-only">, увімкнено: {activeFilters}</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {filtersOpen && (
+        <FeedFiltersPanel
+          filters={filters}
+          looking={app.profile.looking}
+          myUniversity={app.profile.university}
+          onApply={applyFilters}
+          onClose={() => setFiltersOpen(false)}
+        />
       )}
 
       {error && (
@@ -206,13 +262,26 @@ export function Feed() {
               НІ
             </motion.span>
           </motion.div>
+        ) : status === "loading" ? (
+          <div className="flex h-full items-center justify-center rounded-3xl bg-white text-mint-dark shadow-float" role="status" aria-label="Завантаження анкет">
+            <Spinner className="size-8" />
+          </div>
         ) : (
+          // TODO(KAN-45): nicer empty states and «Немає зв’язку»
           <div className="flex h-full flex-col items-center justify-center gap-4 rounded-3xl bg-white p-8 text-center shadow-float">
-            <h2 className="font-display text-xl font-bold">Анкети закінчились</h2>
-            <p className="text-body">Зазирни пізніше — нові студенти з’являються щодня.</p>
-            <Button variant="outline" onClick={() => void loadMore()}>
-              Перевірити ще раз
-            </Button>
+            <h2 className="font-display text-xl font-bold">{activeFilters ? "Нікого не знайшли" : "Анкети закінчились"}</h2>
+            <p className="text-body">
+              {activeFilters ? "За цими фільтрами анкет немає — спробуй їх змінити." : "Зазирни пізніше — нові студенти з’являються щодня."}
+            </p>
+            {activeFilters ? (
+              <Button variant="outline" onClick={() => applyFilters({})}>
+                Скинути фільтри
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => void loadMore()}>
+                Перевірити ще раз
+              </Button>
+            )}
           </div>
         )}
       </div>
