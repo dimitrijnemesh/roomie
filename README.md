@@ -296,6 +296,7 @@ Dark text on mint buttons (`#12302A` on `#3CCB98`), never white text on mint (lo
 | `backend/` | NestJS API (Prisma, PostgreSQL, Docker). See `backend/README.md` |
 | `frontend/` | Next.js website. See `frontend/README.md` |
 | `.github/workflows/` | GitHub Actions (backend build) |
+| `design/` | Screenshots of key screens and the style guide (colors, fonts, spacing, radii). See `design/README.md` |
 
 ### Branches
 - `main` — protected, release-ready. Only PRs from `development`.
