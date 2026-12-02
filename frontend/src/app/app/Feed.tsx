@@ -5,7 +5,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { PageLoading, useApp } from "@/components/AppShell";
 import { FeedCard } from "@/components/FeedCard";
 import { FeedFiltersPanel } from "@/components/FeedFilters";
-import { Alert, Button, Spinner } from "@/components/ui";
+import { CardSkeleton, EmptyState } from "@/components/FeedStates";
+import { MatchModal } from "@/components/MatchModal";
+import { ProfileDetails } from "@/components/ProfileDetails";
+import { Alert, Button } from "@/components/ui";
 import { ApiError, feedApi, type FeedFilters, type FeedItem, type Match } from "@/lib/api";
 import { cleanFilters, countFilters, loadFilters, saveFilters } from "@/lib/feedFilters";
 import { FEED_MOCK, mockFeed, mockSwipe } from "@/lib/feedMock";
@@ -20,8 +23,8 @@ const sendSwipe = (id: string, liked: boolean) => (FEED_MOCK ? mockSwipe(id, lik
 
 /** Typing in a field or using a menu must not swipe. */
 function isTyping(target: EventTarget | null) {
-  const el = target as HTMLElement | null;
-  return !!el?.closest("input, textarea, select, [contenteditable], [role='menu'], [role='dialog']");
+  if (!(target instanceof Element)) return false; // e.g. the window itself
+  return !!target.closest("input, textarea, select, [contenteditable], [role='menu'], [role='dialog']");
 }
 
 /**
@@ -38,6 +41,8 @@ export function Feed() {
   const [match, setMatch] = useState<Match | null>(null);
   const [filters, setFilters] = useState<FeedFilters>(loadFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [details, setDetails] = useState<FeedItem | null>(null); // the full profile that is open
+  const [offline, setOffline] = useState(false); // the last load failed because there is no connection
 
   const loading = useRef(false);
   const version = useRef(0); // +1 when filters change: answers to older requests are thrown away
@@ -67,9 +72,11 @@ export function Feed() {
       setHasMore(items.length === BATCH);
       setStatus("ready");
       setError(undefined);
+      setOffline(false);
     } catch (e) {
       if (v !== version.current) return;
       setError(e instanceof ApiError ? e.message : "Не вдалося завантажити анкети");
+      setOffline(e instanceof ApiError && e.status === 0);
       setStatus((s) => (s === "loading" ? "error" : s));
     } finally {
       if (v === version.current) loading.current = false;
@@ -89,6 +96,13 @@ export function Feed() {
     setError(undefined);
     setStatus("loading");
     setFilters(clean);
+  }
+
+  /** «Спробувати ще раз» / «Перевірити ще раз»: show the skeleton and load again. */
+  function retry() {
+    setError(undefined);
+    setStatus("loading");
+    void loadMore();
   }
 
   // First batch once the user is loaded, and again after the filters change.
@@ -123,7 +137,7 @@ export function Feed() {
 
       try {
         const res = await sendSwipe(top.id, liked);
-        if (res.match) setMatch(res.match); // TODO(KAN-45): «Це метч!» window instead of the banner
+        if (res.match) setMatch(res.match); // opens the «Це метч!» window
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return; // already swiped — nothing to undo
         // Not saved: bring the card back so the swipe can be repeated.
@@ -193,7 +207,27 @@ export function Feed() {
         />
       )}
 
-      {error && (
+      {match && (
+        <MatchModal
+          match={match}
+          me={{ name: app.profile.name, photo: app.profile.photos[0]?.url }}
+          onClose={() => setMatch(null)}
+        />
+      )}
+
+      {details && (
+        <ProfileDetails
+          item={details}
+          onClose={() => setDetails(null)}
+          onSwipe={(liked) => {
+            setDetails(null);
+            void swipe(liked);
+          }}
+        />
+      )}
+
+      {/* A failed swipe while cards are still shown; an empty feed explains the error itself */}
+      {error && top && (
         <div className="w-full max-w-sm">
           <Alert>{error}</Alert>
         </div>
@@ -201,20 +235,6 @@ export function Feed() {
 
       {/* Card stack */}
       <div className="relative h-[calc(100dvh-280px)] max-h-[620px] min-h-[420px] w-full max-w-sm sm:h-[calc(100dvh-250px)]">
-        {match && (
-          // Over the card, so the buttons don't jump down
-          <div
-            role="status"
-            className="absolute inset-x-3 top-3 z-20 flex animate-pop items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-on-dark shadow-float"
-          >
-            <p>
-              <span className="font-display font-bold text-mint">Це метч!</span> Ти і {match.user.name} сподобались одне одному
-            </p>
-            <button type="button" onClick={() => setMatch(null)} aria-label="Закрити" className="shrink-0 text-on-dark-2 hover:text-white">
-              ✕
-            </button>
-          </div>
-        )}
 
         {next && (
           // `inert`: the card underneath can't be clicked or focused, it's only a preview
@@ -246,7 +266,7 @@ export function Feed() {
               }
             }}
           >
-            <FeedCard item={top} />
+            <FeedCard item={top} onOpen={() => setDetails(top)} />
             <motion.span
               style={{ opacity: yesOpacity }}
               className="pointer-events-none absolute left-6 top-16 -rotate-12 rounded-xl border-4 border-mint px-3 py-1 font-display text-3xl font-extrabold text-mint"
@@ -263,26 +283,31 @@ export function Feed() {
             </motion.span>
           </motion.div>
         ) : status === "loading" ? (
-          <div className="flex h-full items-center justify-center rounded-3xl bg-white text-mint-dark shadow-float" role="status" aria-label="Завантаження анкет">
-            <Spinner className="size-8" />
-          </div>
+          <CardSkeleton />
+        ) : error ? (
+          <EmptyState
+            icon={offline ? "offline" : "error"}
+            title={offline ? "Немає зв’язку" : "Не вдалося завантажити анкети"}
+            text={offline ? "Перевір інтернет — анкети підвантажаться, щойно зв’язок повернеться." : error}
+          >
+            <Button onClick={retry}>Спробувати ще раз</Button>
+          </EmptyState>
+        ) : activeFilters ? (
+          <EmptyState icon="search" title="Нікого не знайшли" text="За цими фільтрами анкет немає — спробуй їх змінити.">
+            <Button onClick={() => setFiltersOpen(true)}>Змінити фільтри</Button>
+            <Button variant="outline" onClick={() => applyFilters({})}>
+              Скинути фільтри
+            </Button>
+          </EmptyState>
         ) : (
-          // TODO(KAN-45): nicer empty states and «Немає зв’язку»
-          <div className="flex h-full flex-col items-center justify-center gap-4 rounded-3xl bg-white p-8 text-center shadow-float">
-            <h2 className="font-display text-xl font-bold">{activeFilters ? "Нікого не знайшли" : "Анкети закінчились"}</h2>
-            <p className="text-body">
-              {activeFilters ? "За цими фільтрами анкет немає — спробуй їх змінити." : "Зазирни пізніше — нові студенти з’являються щодня."}
-            </p>
-            {activeFilters ? (
-              <Button variant="outline" onClick={() => applyFilters({})}>
-                Скинути фільтри
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={() => void loadMore()}>
-                Перевірити ще раз
-              </Button>
-            )}
-          </div>
+          <EmptyState icon="done" title="Анкети закінчились" text="Зазирни пізніше — нові студенти з’являються щодня. Або зміни фільтри.">
+            <Button variant="outline" onClick={retry}>
+              Перевірити ще раз
+            </Button>
+            <Button variant="outline" onClick={() => setFiltersOpen(true)}>
+              Змінити фільтри
+            </Button>
+          </EmptyState>
         )}
       </div>
 

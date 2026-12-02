@@ -11,7 +11,7 @@ const label = <T,>(opts: readonly { value: T; label: string }[], v: T | undefine
  * One student in the feed: photo carousel (tap the left / right half), name, study, habits, budget,
  * compatibility and the «Буст» badge. Swiping itself lives in the feed page.
  */
-export function FeedCard({ item }: { item: FeedItem }) {
+export function FeedCard({ item, onOpen }: { item: FeedItem; onOpen?: () => void }) {
   const [index, setIndex] = useState(0);
   const photos = item.photos;
   const h = item.habits ?? {};
@@ -77,17 +77,32 @@ export function FeedCard({ item }: { item: FeedItem }) {
           <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-mint-dark">Сумісність {item.compatibility}%</span>
         </div>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 to-transparent p-5 pt-16 text-white">
-          <h2 className="font-display text-2xl font-bold">
-            {item.name}
-            {item.age !== null && `, ${item.age}`}
-          </h2>
-          {item.specialty && (
-            <p className="text-on-dark-2">
-              {item.specialty}
-              {item.course && ` · ${item.course} курс`}
-              {item.degree && `, ${DEGREE_LABEL[item.degree]}`}
-            </p>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-ink/85 to-transparent p-5 pt-16 text-white">
+          <div className="min-w-0">
+            <h2 className="font-display text-2xl font-bold">
+              {item.name}
+              {item.age !== null && `, ${item.age}`}
+            </h2>
+            {item.specialty && (
+              <p className="text-on-dark-2">
+                {item.specialty}
+                {item.course && ` · ${item.course} курс`}
+                {item.degree && `, ${DEGREE_LABEL[item.degree]}`}
+              </p>
+            )}
+          </div>
+          {onOpen && (
+            <button
+              type="button"
+              onClick={onOpen}
+              aria-label={`Уся анкета: ${item.name}`}
+              className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur transition-colors hover:bg-white/35 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M12 11v5.5M12 7.5h.01" />
+              </svg>
+            </button>
           )}
         </div>
       </div>
@@ -110,6 +125,11 @@ export function FeedCard({ item }: { item: FeedItem }) {
             {l.budget && ` · ${l.budget[0]}–${l.budget[1]} грн`}
             {l.district ? ` · ${l.district}` : ""}
           </p>
+        )}
+        {onOpen && (
+          <button type="button" onClick={onOpen} className="self-start text-sm font-medium text-mint-dark underline-offset-4 hover:underline">
+            Уся анкета
+          </button>
         )}
       </div>
     </article>
