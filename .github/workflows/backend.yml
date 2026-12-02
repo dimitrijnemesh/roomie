@@ -41,6 +41,8 @@ jobs:
       - if: steps.code.outputs.present == 'true'
         run: npm run build
       - if: steps.code.outputs.present == 'true'
+        run: npm test
+      - if: steps.code.outputs.present == 'true'
         run: npx prisma migrate deploy
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
