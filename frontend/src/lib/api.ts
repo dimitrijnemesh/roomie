@@ -148,7 +148,10 @@ export type FeedFilters = {
   course?: number;
 };
 
-export type Match = { id: string; user: Pick<FeedItem, "id" | "name" | "photos"> };
+/** The other person in a match (backend `MatchUserDto`): only the main photo, no email or date of birth. */
+export type MatchUser = { id: string; name: string; age: number | null; university: string | null; photo: string | null };
+
+export type Match = { id: string; user: MatchUser };
 
 /** Builds `?limit=10&housing=flat…` and skips empty values. */
 function query(params: Record<string, string | number | undefined>) {
@@ -158,7 +161,7 @@ function query(params: Record<string, string | number | undefined>) {
 }
 
 export const feedApi = {
-  /** Next students to swipe. The backend already skips me, people I swiped and blocked users. */
+  /** Next students to swipe. The backend already skips me and people I swiped; batches come best first. */
   list: (limit = 10, filters: FeedFilters = {}) =>
     request<{ items: FeedItem[] }>(`/feed?${query({ limit, ...filters })}`, { auth: true }),
   /** «Так» / «Ні». Returns the match when the like is mutual; 409 if this person was already swiped. */

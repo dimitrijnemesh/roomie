@@ -11,15 +11,14 @@ import { ProfileDetails } from "@/components/ProfileDetails";
 import { Alert, Button } from "@/components/ui";
 import { ApiError, feedApi, type FeedFilters, type FeedItem, type Match } from "@/lib/api";
 import { cleanFilters, countFilters, loadFilters, saveFilters } from "@/lib/feedFilters";
-import { FEED_MOCK, mockFeed, mockSwipe } from "@/lib/feedMock";
 
 const BATCH = 10; // cards per `GET /feed`
 const REFILL_AT = 3; // load the next batch when this many cards are left
 const SWIPE_DISTANCE = 120; // px: drag further than this and let go = swipe
 const SWIPE_SPEED = 600; // px/s: a quick flick counts even if it is short
 
-const loadFeed = (limit: number, filters: FeedFilters) => (FEED_MOCK ? mockFeed(limit, filters) : feedApi.list(limit, filters));
-const sendSwipe = (id: string, liked: boolean) => (FEED_MOCK ? mockSwipe(id, liked) : feedApi.swipe(id, liked));
+const loadFeed = feedApi.list;
+const sendSwipe = feedApi.swipe;
 
 /** Typing in a field or using a menu must not swipe. */
 function isTyping(target: EventTarget | null) {
@@ -171,11 +170,7 @@ export function Feed() {
     // overflow-x-clip: a card flying off the screen must not add a horizontal scrollbar
     <main className="flex flex-1 flex-col items-center gap-4 overflow-x-clip px-4 py-4 sm:py-8">
       <div className="flex w-full max-w-sm items-center gap-3">
-        {FEED_MOCK ? (
-          <p className="flex-1 rounded-2xl bg-mint-tint px-3 py-2 text-xs text-body">Тестові анкети: стрічка ще не підключена до бекенду</p>
-        ) : (
-          <span className="flex-1" />
-        )}
+        <span className="flex-1" />
         <button
           type="button"
           onClick={() => setFiltersOpen(true)}

@@ -59,7 +59,7 @@ export function MatchModal({
       >
         <div className="flex items-center -space-x-4">
           <Avatar url={me.photo} name={me.name} from="left" />
-          <Avatar url={match.user.photos[0]?.url} name={match.user.name} from="right" />
+          <Avatar url={match.user.photo ?? undefined} name={match.user.name} from="right" />
         </div>
         <div>
           <h2 id={titleId} className="font-display text-4xl font-extrabold text-mint">
