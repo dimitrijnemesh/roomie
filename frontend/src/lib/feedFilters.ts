@@ -32,9 +32,15 @@ export function cleanFilters(f: FeedFilters, looking: Looking | null): FeedFilte
   if (f.course) out.course = f.course;
   if (f.roommateGender && f.roommateGender !== looking?.roommateGender) out.roommateGender = f.roommateGender;
   if (f.housing && f.housing !== looking?.housing) out.housing = f.housing;
+  // Budget goes as a pair: if only one end is sent, the backend leaves the other one open (0 / 100 000)
+  // instead of taking it from the profile. So when either end differs from the profile, send both.
   const [from, to] = looking?.budget ?? [];
-  if (f.budgetFrom !== undefined && f.budgetFrom !== from) out.budgetFrom = f.budgetFrom;
-  if (f.budgetTo !== undefined && f.budgetTo !== to) out.budgetTo = f.budgetTo;
+  const budgetFrom = f.budgetFrom ?? from;
+  const budgetTo = f.budgetTo ?? to;
+  if ((budgetFrom !== from || budgetTo !== to) && budgetFrom !== undefined && budgetTo !== undefined) {
+    out.budgetFrom = budgetFrom;
+    out.budgetTo = budgetTo;
+  }
   return out;
 }
 
