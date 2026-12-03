@@ -26,13 +26,24 @@ both like each other it's a **match** and a **chat** opens.
 | Email | roomie.ua@gmail.com |
 
 ### Team
-| Role | Who | Area |
-|---|---|---|
-| Team lead, fullstack | **Дімітрій Немеш** (group ПП-11) | Jira tasks, code review, architecture, pitch, helps everyone |
-| FE1 | frontend | Landing, sign-up/login, verification, onboarding, profile, Boost page |
-| FE2 | frontend | Next.js setup, app layout, feed/swipes, matches, chat |
-| BE1 | backend | DB schema, auth, profile, photos, Boost, moderation |
-| BE2 | backend | NestJS + Docker setup, feed, swipes/matches, chat, deploy |
+All five are first-year students of group ПП-11.
+
+| Who | GitHub | Scrum role | Area |
+|---|---|---|---|
+| **Дімітрій Немеш** | `dimitrijnemesh` | Product Owner, Scrum Master | Jira backlog and sprints, code review, architecture, account backend, release `development` → `main` |
+| **Назарій Хомицький** | `nazariykhomka` | Development Team (frontend) | Landing, sign-up / login pages, onboarding, feed and filters |
+| **Роман П'яста** | `romashka404` | Development Team (frontend) | Form validation and API connection, profile menu, settings, matches and chat |
+| **Олег Мацелюх** | `Matseliukhh` | Development Team (backend) | Auth, email codes, Docker and CI, feed / swipes / matches backend |
+| **Олег Гринчак** | `Goodolehhrynchak` | Development Team (backend) | Profile and photos backend, chat and moderation backend, deploy |
+
+### Scrum roles
+| Role | What they do in Roomie |
+|---|---|
+| **Product Owner** | Owns the product backlog in Jira: writes tasks with a clear "done when", orders them by value, sets the sprint goal, accepts or rejects work at the sprint review. |
+| **Scrum Master** | Runs the Monday planning, the daily check-in in Telegram, the Friday review and retrospective; removes blockers; makes sure the board shows the real state of work. |
+| **Development Team** | Picks tasks in planning, does one subtask per day in their own branch, pushes daily, opens a PR at the end of the task, reviews teammates' PRs. Everyone in the team writes code, including the lead. |
+
+In a five-person student team the lead holds both the Product Owner and Scrum Master roles. Review and approval of the lead's own PRs is done by another team member.
 
 **Name spelling:** the lead's name is **Дімітрій Немеш** (Dimitrii Nemesh). Never "Дмитрій" / "Dmytro".
 
@@ -178,16 +189,32 @@ Frontend shows the error under the field on blur/submit; the backend always re-v
 
 ## 5. How the team works
 
-- **Monday:** the lead prepares tasks in Jira + one team meeting in **Google Meet**.
-- **Tuesday–Friday:** everyone does **one task per day** and opens a PR by evening.
+Sprints are one week long (Monday–Sunday). Jira project: **KAN**.
+
+| When | Event | Who |
+|---|---|---|
+| Monday | **Sprint planning** in Google Meet: sprint goal, tasks split into one subtask per person per day, story points | whole team, led by the Scrum Master |
+| Tuesday–Friday | **Daily check-in** in the Telegram group: what I did yesterday, what I do today, what blocks me | everyone |
+| Friday | **Sprint review** (demo of what works) and **retrospective** (what to keep, what to change) | whole team |
+| End of sprint | **Release**: `development` → `main` | lead |
+
+- Subtasks are planned so that nobody waits for anybody: each person works in their own files and branch.
 - Questions → the team **Telegram group**. Other calls are optional.
-- Jira columns: To Do → In Progress → Review → Done.
+- Jira columns: **To Do → In Progress → In Review → Done**. A card is moved when the work moves, not at the end of the sprint.
 
 ### Git rules
-1. One task = one branch, named after the Jira key: `ROOM-12-login`.
-2. Nothing goes into `main` without a PR and the lead's review. `main` is protected.
-3. No secrets in code: they go in `.env` (git-ignored); commit `.env.example`.
-Commit messages: `ROOM-12: login form`.
+1. One task = one branch from `development`, named after the Jira key: `feature/KAN-<number>-<short-description>`, e.g. `feature/KAN-66-onboarding`.
+2. Commit and push **every working day**. Commit messages: `KAN-66: onboarding photos step`.
+3. A task ends with a PR into `development`. It needs **one approval from another team member** (you cannot approve your own PR) and all review comments resolved.
+4. Nobody pushes to `development` or `main` directly; both branches are protected on GitHub.
+5. No secrets in code: they go in `.env` (git-ignored); commit `.env.example`.
+
+Code style, naming and comments: see [`CONVENTIONS.md`](CONVENTIONS.md). Screens and visual style: see [`design/`](design/).
+
+### Release: `development` → `main`
+- `development` collects the work of the current sprint. `main` only gets **finished sprints**.
+- At the end of each sprint (after the review) the lead opens a PR `development` → `main` named `Release: sprint N`. It needs one approval, the backend CI must be green, and the sprint goal must work locally (`docker compose up` + `npm run dev`).
+- After the merge, the merged feature branches are deleted on GitHub.
 
 ### Definition of done
 PR exists · reviewed by at least one person · runs in Docker without errors · no secrets in code ·
@@ -299,6 +326,6 @@ Dark text on mint buttons (`#12302A` on `#3CCB98`), never white text on mint (lo
 | `design/` | Screenshots of key screens and the style guide (colors, fonts, spacing, radii). See `design/README.md` |
 
 ### Branches
-- `main` — protected, release-ready. Only PRs from `development`.
-- `development` — integration branch. PRs from personal branches go here.
-- Personal branches: `matseliukh`, `hrunchak`, `pyasta`, `frontend-Nazarii` — branched from `development`.
+- `main` — protected, release-ready. Only release PRs from `development` (see §5).
+- `development` — protected integration branch. PRs from feature branches go here.
+- Feature branches: `feature/KAN-<number>-<description>`, one per Jira task, branched from `development`.
