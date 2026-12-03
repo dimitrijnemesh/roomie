@@ -17,12 +17,18 @@ export function FeedCard({ item, onOpen }: { item: FeedItem; onOpen?: () => void
   const h = item.habits ?? {};
   const l = item.looking ?? {};
 
-  const chips = [
-    label(SLEEP_OPTIONS, h.sleep),
-    h.clean !== undefined && `Чистота: ${CLEAN_OPTIONS.find((o) => o.value === h.clean)?.hint.toLowerCase()}`,
-    h.smoking !== undefined && (h.smoking ? "Курю" : "Не курю"),
-    h.guests && `Гості: ${label(GUESTS_OPTIONS, h.guests)?.toLowerCase()}`,
-  ].filter((c): c is string => !!c);
+  // Habits that match mine are highlighted — that's where «Сумісність N %» comes from (25 % each).
+  const matched = new Set(item.matchedHabits ?? []);
+  const chips = (
+    [
+      ["sleep", label(SLEEP_OPTIONS, h.sleep)],
+      ["clean", h.clean !== undefined && `Чистота: ${CLEAN_OPTIONS.find((o) => o.value === h.clean)?.hint.toLowerCase()}`],
+      ["smoking", h.smoking !== undefined && (h.smoking ? "Курю" : "Не курю")],
+      ["guests", h.guests && `Гості: ${label(GUESTS_OPTIONS, h.guests)?.toLowerCase()}`],
+    ] as const
+  )
+    .filter(([, text]) => !!text)
+    .map(([key, text]) => ({ key, text: text as string, match: matched.has(key) }));
 
   const faculty = findFaculty(item.university, item.faculty);
 
@@ -113,8 +119,19 @@ export function FeedCard({ item, onOpen }: { item: FeedItem; onOpen?: () => void
         {chips.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {chips.map((c) => (
-              <li key={c} className="rounded-full bg-mint-tint px-2.5 py-0.5 text-xs text-ink sm:text-sm">
-                {c}
+              <li
+                key={c.key}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs text-ink sm:text-sm ${
+                  c.match ? "bg-mint font-medium" : "bg-mint-tint"
+                }`}
+              >
+                {c.match && (
+                  <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                )}
+                {c.text}
+                {c.match && <span className="sr-only"> — як у тебе</span>}
               </li>
             ))}
           </ul>

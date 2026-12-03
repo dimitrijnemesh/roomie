@@ -138,7 +138,9 @@ export function Feed() {
         const res = await sendSwipe(top.id, liked);
         if (res.match) setMatch(res.match); // opens the «Це метч!» window
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) return; // already swiped — nothing to undo
+        // 409: already swiped; 404: the person deleted their account while the card was waiting.
+        // Either way there is nothing to repeat — the card just stays gone.
+        if (e instanceof ApiError && (e.status === 409 || e.status === 404)) return;
         // Not saved: bring the card back so the swipe can be repeated.
         swiped.current.delete(top.id);
         setQueue((q) => [top, ...q]);

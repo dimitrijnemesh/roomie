@@ -131,10 +131,14 @@ async function upload<T>(path: string, field: string, file: Blob, filename: stri
 
 // ---------- Feed and swipes (backend: KAN-52, KAN-53) ----------
 
+export type HabitKey = keyof Habits;
+
 /** Another student's public profile in the feed: no email and no date of birth. */
 export type FeedItem = Omit<Profile, "birthDate" | "onboarded"> & {
-  /** 0–100, from habits, budget and housing (formula on the backend) */
+  /** 0–100: 25 for each of the 4 habits that match. Budget and housing are filters, not points. */
   compatibility: number;
+  /** Which of my habits match this person's — the card highlights them */
+  matchedHabits: HabitKey[];
   /** Has an active «Буст» — shown first in the feed */
   boosted: boolean;
 };
