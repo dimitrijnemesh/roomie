@@ -1,10 +1,11 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { User } from '@prisma/client';
-import { ApiErrorDto } from '../auth/dto/responses.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ApiAuthErrors, ApiErrorExamples, COMMON_ERRORS } from '../common/swagger/api-error-examples';
 import { FeedDto } from './dto/feed.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { FEED_ERRORS, FEED_RESPONSE_EXAMPLES } from './feed.examples';
 import { FeedService } from './feed.service';
 
 @ApiTags('feed')
@@ -17,6 +18,8 @@ export class FeedController {
   @ApiOperation({
     summary: 'Стрічка кандидатів',
     description: [
+      'Приклад запиту: `GET /feed?limit=10&university=lnu&housing=dorm&budgetFrom=2000&budgetTo=4000`.',
+      '',
       'Хто потрапляє: не я; підтверджена пошта і заповнена анкета з усіма 4 звичками; ще не свайпнуті мною;',
       'стать відповідає тому, кого шукаю я, і моя — тому, кого шукає кандидат; тип житла сумісний («any» підходить усім);',
       'бюджети перетинаються (межа включно: 4000 і 4000 — підходить).',
@@ -30,10 +33,10 @@ export class FeedController {
       'Фільтри в запиті замінюють відповідні налаштування з анкети на цей запит.',
     ].join('\n'),
   })
-  @ApiResponse({ status: 200, type: FeedDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'VALIDATION_ERROR' })
-  @ApiResponse({ status: 401, type: ApiErrorDto })
-  @ApiResponse({ status: 403, type: ApiErrorDto, description: 'PROFILE_INCOMPLETE — фронт веде на /onboarding' })
+  @ApiResponse({ status: 200, type: FeedDto, examples: FEED_RESPONSE_EXAMPLES })
+  @ApiErrorExamples(400, FEED_ERRORS.limit, FEED_ERRORS.budget, FEED_ERRORS.university)
+  @ApiAuthErrors()
+  @ApiErrorExamples(403, COMMON_ERRORS.profileIncomplete)
   getFeed(@CurrentUser() user: User, @Query() query: FeedQueryDto) {
     return this.feed.getFeed(user, query);
   }
