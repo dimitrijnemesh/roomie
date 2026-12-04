@@ -173,6 +173,17 @@ export const feedApi = {
     request<{ match: Match | null }>("/swipes", { method: "POST", body: { targetId, liked }, auth: true }),
 };
 
+// ---------- «Буст» (backend: KAN-54) ----------
+
+/** `GET /boost` and `POST /boost`: is it on, until when (ISO date) and the week price (null — not set yet). */
+export type BoostStatus = { active: boolean; until: string | null; price: number | null };
+
+export const boostApi = {
+  status: () => request<BoostStatus>("/boost", { auth: true }),
+  /** Test payment in the MVP: no money is taken. A running Boost is extended from its current end. */
+  buy: () => request<BoostStatus>("/boost", { method: "POST", body: { plan: "week" }, auth: true }),
+};
+
 export const profileApi = {
   get: () => request<Profile>("/profile/me", { auth: true }),
   update: (body: ProfileUpdate) => request<Profile>("/profile/me", { method: "PUT", body, auth: true }),
