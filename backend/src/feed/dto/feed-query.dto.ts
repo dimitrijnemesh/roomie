@@ -15,17 +15,17 @@ export class FeedQueryDto {
   @Max(50, { message: 'limit — число від 1 до 50' })
   limit: number = 10;
 
-  @ApiPropertyOptional({ enum: UNIVERSITY_CODES, description: 'Лише студенти цього вишу' })
+  @ApiPropertyOptional({ enum: UNIVERSITY_CODES, example: 'lnu', description: 'Лише студенти цього вишу' })
   @IsOptional()
   @IsIn(UNIVERSITY_CODES, { message: 'Такого вишу немає у списку' })
   university?: string;
 
-  @ApiPropertyOptional({ enum: ROOMMATE_GENDER, description: 'Кого показувати; без параметра — як в анкеті' })
+  @ApiPropertyOptional({ enum: ROOMMATE_GENDER, example: 'any', description: 'Кого показувати; без параметра — як в анкеті' })
   @IsOptional()
   @IsIn(ROOMMATE_GENDER, { message: 'Обери: male, female або any' })
   roommateGender?: (typeof ROOMMATE_GENDER)[number];
 
-  @ApiPropertyOptional({ enum: HOUSING, description: 'Тип житла; без параметра — як в анкеті' })
+  @ApiPropertyOptional({ enum: HOUSING, example: 'dorm', description: 'Тип житла; без параметра — як в анкеті' })
   @IsOptional()
   @IsIn(HOUSING, { message: 'Обери: dorm, flat або any' })
   housing?: (typeof HOUSING)[number];
@@ -46,7 +46,7 @@ export class FeedQueryDto {
   @Max(100_000, { message: 'Бюджет — ціле число від 0 до 100 000' })
   budgetTo?: number;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 6, description: 'Лише цей курс' })
+  @ApiPropertyOptional({ minimum: 1, maximum: 6, example: 1, description: 'Лише цей курс' })
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'Курс — число від 1 до 6' })
