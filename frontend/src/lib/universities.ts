@@ -8,6 +8,14 @@ export const UNIVERSITIES = [
   { name: "ЛНМУ ім. Данила Галицького", domain: "meduniv.lviv.ua" },
 ] as const;
 
+/** University codes as the backend stores them in `profile.university` (backend/src/config/universities.ts). */
+export const UNIVERSITY_BY_CODE = [
+  { code: "lpnu", name: "Львівська політехніка" },
+  { code: "lnu", name: "ЛНУ ім. Івана Франка" },
+  { code: "ldufk", name: "ЛДУФК" },
+  { code: "lnmu", name: "ЛНМУ ім. Данила Галицького" },
+] as const;
+
 export const EMAIL_PLACEHOLDER = "ivan.petrenko@lnu.edu.ua";
 
 export function isStudentEmail(email: string) {

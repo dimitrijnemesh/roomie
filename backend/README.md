@@ -164,6 +164,17 @@ npm run test:e2e
 ```
 GitHub Actions запускає їх на кожен PR, який змінює `backend/`.
 
+## Документація коду
+HTML-документація бекенду генерується з JSDoc-коментарів у коді ([TypeDoc](https://typedoc.org)):
+```bash
+npm run docs        # → backend/docs/
+open docs/index.html
+```
+- Що потрапляє: усе експортоване з `src/` (класи, функції, типи, DTO), разом із коментарями `/** … */`; головна сторінка — цей README. Тести (`*.spec.ts`) не потрапляють.
+- `docs/` генерується наново щоразу й лежить у `.gitignore` — у Git не комітимо.
+- Найповніше описані: `AuthService` (реєстрація, код з листа, вхід, зміна й відновлення пароля), `PhotosService` (завантаження, видалення, порядок фото), `ProfileService` (збереження анкети), `feed/compatibility` (формула сумісності), `profile/age` (розрахунок віку).
+- Як писати коментарі — у `CONVENTIONS.md` у корені репозиторію, розділ «Коментарі»: англійською, пояснювати «чому», над експортованими функціями `/** … */` з `@param`, `@returns`, `@throws`.
+
 ## Що вже є
 - **Auth:** `POST /auth/register`, `POST /auth/verify-email`, `POST /auth/resend-code`, `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `PATCH /auth/me`, `DELETE /auth/me`
 - **Profile:** `GET /profile/me`, `PUT /profile/me` (часткове оновлення; після повної анкети `onboarded = true`), `GET /users/:id`

@@ -13,7 +13,8 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+/** JSON request to the API; throws `ApiError` with the server's error code. Shared by the feature API files (e.g. `matches.ts`). */
+export async function request<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (init.auth) {
     const token = getToken();
@@ -128,6 +129,50 @@ async function upload<T>(path: string, field: string, file: Blob, filename: stri
   }
   return data as T;
 }
+
+// ---------- Feed and swipes (backend: KAN-52, KAN-53) ----------
+
+export type HabitKey = keyof Habits;
+
+/** Another student's public profile in the feed: no email and no date of birth. */
+export type FeedItem = Omit<Profile, "birthDate" | "onboarded"> & {
+  /** 0–100: 25 for each of the 4 habits that match. Budget and housing are filters, not points. */
+  compatibility: number;
+  /** Which of my habits match this person's — the card highlights them */
+  matchedHabits: HabitKey[];
+  /** Has an active «Буст» — shown first in the feed */
+  boosted: boolean;
+};
+
+export type FeedFilters = {
+  university?: string;
+  roommateGender?: "male" | "female" | "any";
+  housing?: "dorm" | "flat" | "any";
+  budgetFrom?: number;
+  budgetTo?: number;
+  course?: number;
+};
+
+/** The other person in a match (backend `MatchUserDto`): only the main photo, no email or date of birth. */
+export type MatchUser = { id: string; name: string; age: number | null; university: string | null; photo: string | null };
+
+export type Match = { id: string; user: MatchUser };
+
+/** Builds `?limit=10&housing=flat…` and skips empty values. */
+function query(params: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+  return q.toString();
+}
+
+export const feedApi = {
+  /** Next students to swipe. The backend already skips me and people I swiped; batches come best first. */
+  list: (limit = 10, filters: FeedFilters = {}) =>
+    request<{ items: FeedItem[] }>(`/feed?${query({ limit, ...filters })}`, { auth: true }),
+  /** «Так» / «Ні». Returns the match when the like is mutual; 409 if this person was already swiped. */
+  swipe: (targetId: string, liked: boolean) =>
+    request<{ match: Match | null }>("/swipes", { method: "POST", body: { targetId, liked }, auth: true }),
+};
 
 export const profileApi = {
   get: () => request<Profile>("/profile/me", { auth: true }),
