@@ -16,6 +16,13 @@ type ProfileData = Partial<
   looking?: Prisma.InputJsonValue;
 };
 
+/**
+ * The student's profile (анкета): gender, date of birth, study, bio, habits and what they look for.
+ *
+ * A profile is complete — `users.onboarded = true` — when gender, date of birth, degree, faculty,
+ * specialty, course, habits and «what I'm looking for» are filled in and there is at least one photo.
+ * Only complete profiles get into the feed and can be opened by other students.
+ */
 @Injectable()
 export class ProfileService {
   constructor(
@@ -23,11 +30,37 @@ export class ProfileService {
     private readonly photos: PhotosService,
   ) {}
 
+  /**
+   * The user's own profile, including the exact date of birth (other students only see the age).
+   * Before the first save it returns an empty profile instead of 404, so the onboarding form
+   * can start from it.
+   *
+   * @param user - the user from the JWT guard
+   * @returns the profile with photos and the `onboarded` flag
+   */
   async getMine(user: User): Promise<ProfileDto> {
     const profile = await this.prisma.profile.findUnique({ where: { userId: user.id } });
     return this.toDto(user, profile ?? this.emptyProfile(user), await this.photos.list(user.id));
   }
 
+  /**
+   * Saves the profile (`PUT /profile/me`). Fields that are not sent stay as they are, so the
+   * onboarding steps can save one step at a time; `habits` and `looking` are replaced as a whole.
+   *
+   * - The university is never taken from the request: it comes from the email domain, so nobody
+   *   can claim to study somewhere else.
+   * - Faculty, specialty and course are checked against the university's own lists on the merged
+   *   profile (saved data plus this request), so two partial saves can't add up to a wrong pair.
+   * - Age must be 16–60; the date of birth is stored, the age is calculated, so it grows every year.
+   * - After saving, `onboarded` is recalculated (see the class description).
+   *
+   * @param user - the user from the JWT guard
+   * @param dto - any subset of the profile fields
+   * @returns the full profile after saving
+   * @throws ApiException 400 `VALIDATION_ERROR` — field `looking`: budget «from» is bigger than «to»;
+   *   `birthDate`: not a real date or age outside 16–60; `faculty` / `specialty`: not from the
+   *   university's list; `course`: too high for the degree
+   */
   async updateMine(user: User, dto: UpdateProfileDto): Promise<ProfileDto> {
     const budget = dto.looking?.budget;
     if (budget && budget[0] > budget[1]) {
