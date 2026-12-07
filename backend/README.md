@@ -148,10 +148,44 @@ The frontend uses the same rules, but the backend always checks again.
 ## Як запустити
 ```bash
 cp .env.example .env        # секрети лише в .env
-docker compose up --build   # API на http://localhost:3000, Swagger на /api/docs
+docker compose up --build   # API на http://localhost:4000, Swagger на /api/docs
 ```
 Локально без Docker для API: `docker compose up -d db`, `npx prisma migrate deploy`, `npm run start:dev`.
 Поки `SMTP_USER` у `.env` порожній, код підтвердження не надсилається, а пишеться в консоль API.
+
+API слухає порт `4000` — саме туди за замовчуванням ходить фронтенд (`npm run dev` на `3000`). Якщо у твоєму старому `.env` ще `PORT=3000`, зміни на `PORT=4000`, `CORS_ORIGIN=http://localhost:3000`, `PUBLIC_URL=http://localhost:4000`.
+
+## Як запустити демо локально
+Потрібні Docker Desktop і Node.js 22+. Усі команди — з папки `backend`, крім кроку 5.
+
+```bash
+# 1. Налаштування (один раз)
+cp .env.example .env
+npm ci
+
+# 2. База й API в Docker (міграції застосовуються самі під час старту API)
+docker compose up --build -d
+
+# 3. Демо-дані: 15 студентів з анкетами й фото, метчі, лайки, Бусти
+npm run seed
+
+# 4. Перевірити, що API живий: http://localhost:4000/api/docs
+
+# 5. Фронтенд — в іншому терміналі
+cd ../frontend && npm ci && npm run dev    # http://localhost:3000
+```
+
+Вхід: **`demo@lpnu.ua` / `Roomie2026!`** (той самий пароль в усіх `demo.*`-акаунтів, наприклад `demo.taras@lpnu.ua`).
+
+Що є після seed:
+- **Стрічка** — 9 анкет із сумісністю від 0 до 100 %; Вікторія й Назар з активним Бустом стоять першими. Софії, Олени й Романа демо-акаунт не бачить: двоє шукають лише сусідку, в одного бюджет не перетинається.
+- **Метчі** — Тарас і Андрій.
+- **«Це метч!» одразу** — Максим, Ірина й Дмитро вже лайкнули демо-акаунт: «Так» на них відкриває вікно метчу.
+- **Повідомлень поки немає** — з’являться в seed після злиття таблиць чату (KAN-73).
+
+Повторний `npm run seed` замінює **лише демо-акаунти** (`demo@lpnu.ua` і `demo.*@…`) та їхні фото — твої тестові акаунти лишаються. На продакшені (`NODE_ENV=production`) seed не запускається без `SEED_FORCE=1`. Фото лежать у `backend/uploads`, ця папка підключена в контейнер API, тож фото, завантажені через сайт, не зникають після перезбирання образу.
+
+Без Docker для API (наприклад, щоб бачити логи в терміналі): `docker compose up -d db`, `npx prisma migrate deploy`, `npm run seed`, `npm run start:dev`.
 
 ## Тести
 Наскрізні (e2e) тести — справжні HTTP-запити до API і окрема база `roomie_test`; листи не надсилаються, коди тести читають напряму.
@@ -178,4 +212,8 @@ open docs/index.html
 ## Що вже є
 - **Auth:** `POST /auth/register`, `POST /auth/verify-email`, `POST /auth/resend-code`, `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `PATCH /auth/me`, `DELETE /auth/me`
 - **Profile:** `GET /profile/me`, `PUT /profile/me` (часткове оновлення; після повної анкети `onboarded = true`), `GET /users/:id`
+- **Feed:** `GET /feed` — стрічка з фільтрами й сумісністю (25 % за кожну спільну звичку; бюджет і житло — фільтри)
+- **Swipes / matches:** `POST /swipes`, `GET /matches`, `DELETE /matches/:id`
+- **Boost:** `GET /boost`, `POST /boost` (тестова оплата)
+- **Помилки:** завжди `{"error":{"code","message","field?"}}` — і для перевірки полів, і для 401/404/409/413/429, і коли пошта не надіслала лист (`503 MAIL_SEND_FAILED`)
 - Дозволені пошти: `lpnu.ua`, `edu.lpnu.ua`, `lnu.edu.ua`, `ldufk.edu.ua`, `meduniv.lviv.ua` — список у `src/config/universities.ts`

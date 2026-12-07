@@ -23,7 +23,10 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-roomie}:${POSTGRES_PASSWORD:-roomie}@db:5432/${POSTGRES_DB:-roomie}?schema=public
     ports:
-      - "${PORT:-3000}:3000"
+      - "${PORT:-4000}:${PORT:-4000}"
+    # Photos live on the host: they survive a rebuild, and `npm run seed` on the host puts demo photos where the API serves them.
+    volumes:
+      - ./uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
