@@ -20,5 +20,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
   ],
   controllers: [AuthController],
   providers: [AuthService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
+  // The chat WebSocket checks the same tokens on connect.
+  exports: [JwtModule],
 })
 export class AuthModule {}

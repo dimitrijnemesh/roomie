@@ -84,14 +84,17 @@ The verification code:
   - `POST /matches/:id/messages {text}` sends a message, 1–2000 characters (fallback when the socket isn't available). Errors: `400 MESSAGE_EMPTY`, `400 MESSAGE_TOO_LONG`, `403 NOT_YOUR_MATCH`.
   - `POST /matches/:id/read` marks the other person's messages as read and returns `{read}`.
   - `DELETE /matches/:id` removes a match.
-- **WebSocket:** Socket.IO with one room per match.
-  - Connect with `connect {auth:{token}}`.
-  - Events: `message:send`, `message:new`, `typing`, `message:read`, `match:new`.
+- **WebSocket:** Socket.IO on the same port as the API, one room per match.
+  - Connect with `io(API_URL, {auth:{token}})` — the same JWT as REST. A bad or old token ends in `connect_error` with message `UNAUTHORIZED`.
+  - After the server joins your rooms it sends `ready`; from then on the chat is live.
+  - Client → server (answer comes in the acknowledgement, errors as `{error:{code,message}}`): `message:send {matchId, text}` → the message; `message:read {matchId}` → `{read}`; `typing {matchId, isTyping}` (no answer).
+  - Server → client: `message:new` (message), `message:read {matchId, readerId, readAt}`, `typing {matchId, userId, isTyping}`, `match:new {matchId}`, `match:removed {matchId}` (deleted or blocked).
+  - A message sent through REST also arrives as `message:new`.
 - **Boost and moderation:**
   - `GET /boost` returns `{active, until}`.
   - `POST /boost {plan:"week"}` buys a Boost (test payment in the MVP).
-  - `POST /reports {userId, reason: spam|fake|rude|other}` reports a user.
-  - `POST /blocks {userId}` blocks a user.
+  - `POST /reports {userId, reason: spam|fake|rude|other}` reports a user → `201 {reported:true}`. Errors: `400 CANNOT_REPORT_SELF`, `404 USER_NOT_FOUND`; at most 10 per minute.
+  - `POST /blocks {userId}` blocks a user → `201 {blocked:true, removedMatchId}`: removes your match with the chat and hides you from each other's feed; neither can swipe the other. Blocking again is not an error. Errors: `400 CANNOT_BLOCK_SELF`, `404 USER_NOT_FOUND`.
 
 ## Error format (always)
 ```json
