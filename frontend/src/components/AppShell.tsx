@@ -4,14 +4,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { Brand, Spinner } from "@/components/ui";
-import { authApi, profileApi, type Profile, type User } from "@/lib/api";
+import { authApi, boostApi, profileApi, type BoostStatus, type Profile, type User } from "@/lib/api";
+import { formatBoostUntil } from "@/lib/boost";
 import { clearToken, getToken } from "@/lib/session";
 
 type AppState = {
   user: User;
   profile: Profile;
+  /** My «Буст»; `null` until loaded or if it couldn't be loaded — the menu then just shows the link */
+  boost: BoostStatus | null;
   setUser: (u: User) => void;
   setProfile: (p: Profile) => void;
+  setBoost: (b: BoostStatus) => void;
   logout: () => void;
 };
 
@@ -44,6 +48,7 @@ const NAV = [
 
 const MENU = [
   { href: "/app/profile", label: "Моя анкета" },
+  { href: "/app/boost", label: "Буст" },
   { href: "/app/settings", label: "Налаштування" },
 ];
 
@@ -52,6 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [boost, setBoost] = useState<BoostStatus | null>(null);
 
   // Logged-in users with a finished profile only.
   useEffect(() => {
@@ -61,6 +67,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (!u.onboarded) return router.replace("/onboarding");
         setUser(u);
         setProfile(p);
+        // The Boost status only decorates the menu: if it fails, the app still works.
+        boostApi.status().then(setBoost, () => undefined);
       })
       .catch(() => {
         clearToken();
@@ -70,6 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       setUser(null);
       setProfile(null);
+      setBoost(null);
     };
   }, [router]);
 
@@ -82,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // The page is always rendered (Next validates it); until the user is loaded it shows <PageLoading />.
   return (
-    <AppContext.Provider value={ready ? { user, profile, setUser, setProfile, logout } : null}>
+    <AppContext.Provider value={ready ? { user, profile, boost, setUser, setProfile, setBoost, logout } : null}>
       <div className="flex min-h-dvh flex-col">
         {ready && (
           <header className="sticky top-0 z-30 border-b border-line/60 bg-white/95 backdrop-blur">
@@ -93,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <NavLink key={item.href} {...item} variant="top" />
                 ))}
               </nav>
-              <ProfileMenu name={user.name} photo={profile.photos[0]?.url} onLogout={logout} />
+              <ProfileMenu name={user.name} photo={profile.photos[0]?.url} boost={boost} onLogout={logout} />
             </div>
           </header>
         )}
@@ -172,8 +181,18 @@ function NavLink({
   );
 }
 
-/** Avatar button → «Моя анкета», «Налаштування», «Вийти». Closes on Esc, outside click and navigation. */
-function ProfileMenu({ name, photo, onLogout }: { name: string; photo?: string; onLogout: () => void }) {
+/** Avatar button → «Моя анкета», «Буст», «Налаштування», «Вийти». Closes on Esc, outside click and navigation. */
+function ProfileMenu({
+  name,
+  photo,
+  boost,
+  onLogout,
+}: {
+  name: string;
+  photo?: string;
+  boost: BoostStatus | null;
+  onLogout: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -260,8 +279,12 @@ function ProfileMenu({ name, photo, onLogout }: { name: string; photo?: string; 
         >
           <p className="truncate px-3 pb-2 pt-1 text-sm text-muted">{name}</p>
           {MENU.map((m) => (
-            <Link key={m.href} href={m.href} role="menuitem" tabIndex={-1} className={itemClass}>
+            <Link key={m.href} href={m.href} role="menuitem" tabIndex={-1} className={`${itemClass} justify-between gap-2`}>
               {m.label}
+              {/* The Boost item shows its status right in the menu */}
+              {m.href === "/app/boost" && boost?.active && boost.until && (
+                <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-bold text-mint-light">до {formatBoostUntil(boost.until, "short")}</span>
+              )}
             </Link>
           ))}
           <div className="my-1 h-px bg-line/60" role="separator" />
