@@ -35,6 +35,13 @@ export class SwipesService {
     const match = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${userAId}:${userBId}`}))`;
 
+      // Checked under the pair lock: a block (ModerationService) takes the same lock, so no match slips past it.
+      const blocked = await tx.block.findFirst({
+        where: { OR: [{ fromId: me.id, userId: target.id }, { fromId: target.id, userId: me.id }] },
+        select: { fromId: true },
+      });
+      if (blocked) throw new ApiException(404, 'USER_NOT_FOUND', 'Такого користувача немає', 'targetId');
+
       const already = await tx.swipe.findUnique({ where: { fromId_toId: { fromId: me.id, toId: target.id } } });
       if (already) throw new ApiException(409, 'ALREADY_SWIPED', 'Ти вже свайпнув цю людину', 'targetId');
 
@@ -94,5 +101,6 @@ export class SwipesService {
       throw new ApiException(403, 'NOT_YOUR_MATCH', 'Це не твій метч');
     }
     await this.prisma.match.delete({ where: { id: matchId } });
+    this.events.emitMatchRemoved({ matchId, userIds: [match.userAId, match.userBId] });
   }
 }

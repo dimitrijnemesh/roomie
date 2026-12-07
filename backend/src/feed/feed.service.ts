@@ -34,7 +34,14 @@ export class FeedService {
 
     const where: Prisma.ProfileWhereInput = {
       userId: { not: user.id },
-      user: { verified: true, onboarded: true, swipesGot: { none: { fromId: user.id } } },
+      user: {
+        verified: true,
+        onboarded: true,
+        swipesGot: { none: { fromId: user.id } },
+        // Blocked in either direction: neither sees the other.
+        blocksGot: { none: { fromId: user.id } },
+        blocksMade: { none: { userId: user.id } },
+      },
       ...(query.university && { university: query.university }),
       ...(query.course && { course: query.course }),
       ...(wantedGender && wantedGender !== 'any' && { gender: wantedGender }),
