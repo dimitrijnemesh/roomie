@@ -38,6 +38,9 @@ jobs:
         run: npm ci
       - if: steps.code.outputs.present == 'true'
         run: npx prisma generate
+      # Code style (CONVENTIONS.md, KAN-96): a lint error fails the PR before the slower steps run
+      - if: steps.code.outputs.present == 'true'
+        run: npm run lint
       - if: steps.code.outputs.present == 'true'
         run: npm run build
       - if: steps.code.outputs.present == 'true'
