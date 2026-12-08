@@ -24,6 +24,11 @@ model User {
   matchesAsA   Match[]  @relation("MatchUserA")
   matchesAsB   Match[]  @relation("MatchUserB")
   boost        Boost?
+  messages     Message[]
+  reportsMade  Report[] @relation("ReportFrom")
+  reportsGot   Report[] @relation("ReportAbout")
+  blocksMade   Block[]  @relation("BlockFrom")
+  blocksGot    Block[]  @relation("BlockAbout")
 
   @@map("users")
 }
@@ -52,10 +57,58 @@ model Match {
   userBId   String
   userB     User     @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  messages  Message[]
 
   @@unique([userAId, userBId])
   @@index([userBId])
   @@map("matches")
+}
+
+/// A chat message inside a match. It is deleted together with the match.
+/// Text is 1–2000 characters (CHECK constraint in the migration).
+model Message {
+  id        String    @id @default(cuid())
+  matchId   String
+  match     Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  text      String
+  createdAt DateTime  @default(now())
+  /// When the other person read it; null — not read yet
+  readAt    DateTime?
+
+  /// History pages go from newest to oldest inside one match.
+  @@index([matchId, createdAt])
+  @@map("messages")
+}
+
+/// A complaint about a user. Nobody can report themselves (CHECK constraint in the migration).
+model Report {
+  id        String   @id @default(cuid())
+  fromId    String
+  from      User     @relation("ReportFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation("ReportAbout", fields: [userId], references: [id], onDelete: Cascade)
+  /// spam | fake | rude | other
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("reports")
+}
+
+/// `fromId` blocked `userId`: their match is gone and they don't see each other in the feed.
+/// One row per ordered pair; nobody can block themselves (CHECK constraint in the migration).
+model Block {
+  fromId    String
+  from      User     @relation("BlockFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation("BlockAbout", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([fromId, userId])
+  @@index([userId])
+  @@map("blocks")
 }
 
 /// Paid «Буст». One row per user; buying again extends `until`.

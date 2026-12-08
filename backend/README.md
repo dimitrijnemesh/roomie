@@ -79,9 +79,10 @@ The verification code:
   - `POST /swipes {targetId, liked}` returns `201 {match:null}` or `{match:{id,user}}`.
   - It returns `409` if you already swiped that person.
 - **Chat:**
-  - `GET /matches` lists your matches.
-  - `GET /matches/:id/messages?before=<msgId>` returns 30 messages per page. It returns `403` if the match isn't yours.
-  - `POST /matches/:id/messages` sends a message (fallback when the socket isn't available).
+  - `GET /matches` lists your matches with `lastMessage {text, createdAt, mine}` and `unread`, newest activity first.
+  - `GET /matches/:id/messages?before=<msgId>` returns `{items, hasMore}`: 30 messages per page, oldest first (new ones at the bottom). For older messages pass `before` = id of the first item. It returns `403 NOT_YOUR_MATCH` if the match isn't yours.
+  - `POST /matches/:id/messages {text}` sends a message, 1–2000 characters (fallback when the socket isn't available). Errors: `400 MESSAGE_EMPTY`, `400 MESSAGE_TOO_LONG`, `403 NOT_YOUR_MATCH`.
+  - `POST /matches/:id/read` marks the other person's messages as read and returns `{read}`.
   - `DELETE /matches/:id` removes a match.
 - **WebSocket:** Socket.IO with one room per match.
   - Connect with `connect {auth:{token}}`.

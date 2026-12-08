@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { BoostModule } from './boost/boost.module';
+import { ChatModule } from './chat/chat.module';
 import { FeedModule } from './feed/feed.module';
 import { MailModule } from './mail/mail.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -22,6 +23,7 @@ import { SwipesModule } from './swipes/swipes.module';
     ProfileModule,
     FeedModule,
     BoostModule,
+    ChatModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

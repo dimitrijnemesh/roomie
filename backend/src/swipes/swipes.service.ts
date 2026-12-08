@@ -51,24 +51,39 @@ export class SwipesService {
   }
 
   /**
-   * My matches, newest activity first. Until the messages table exists (KAN-55) the activity
-   * is the time of the match, there is no last message and nothing is unread.
+   * My matches with the last message and how many of the other person's messages I haven't read.
+   * Sorted by the newest activity: the last message, or the match itself while nobody has written.
    */
   async list(me: User): Promise<MatchListItemDto[]> {
     const matches = await this.prisma.match.findMany({
       where: { OR: [{ userAId: me.id }, { userBId: me.id }] },
-      include: { userA: { select: MATCH_USER_SELECT }, userB: { select: MATCH_USER_SELECT } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      include: {
+        userA: { select: MATCH_USER_SELECT },
+        userB: { select: MATCH_USER_SELECT },
+        messages: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { text: true, createdAt: true, authorId: true },
+        },
+        _count: { select: { messages: { where: { authorId: { not: me.id }, readAt: null } } } },
+      },
     });
 
-    return matches.map((m) => ({
-      id: m.id,
-      user: toMatchUser(m.userAId === me.id ? m.userB : m.userA),
-      createdAt: m.createdAt,
-      lastActivityAt: m.createdAt,
-      lastMessage: null,
-      unread: 0,
-    }));
+    const items: MatchListItemDto[] = matches.map((m) => {
+      const last = m.messages[0];
+      return {
+        id: m.id,
+        user: toMatchUser(m.userAId === me.id ? m.userB : m.userA),
+        createdAt: m.createdAt,
+        lastActivityAt: last?.createdAt ?? m.createdAt,
+        lastMessage: last ? { text: last.text, createdAt: last.createdAt, mine: last.authorId === me.id } : null,
+        unread: m._count.messages,
+      };
+    });
+    // The database can't sort by "last message or match time", so sort here; equal times keep a stable order by id.
+    return items.sort(
+      (a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
   }
 
   /** Removes my match; its messages go with it (cascade on matchId). Both swipes stay, so the pair won't meet again in the feed. */
