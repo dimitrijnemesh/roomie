@@ -27,6 +27,16 @@ const DUMMY_HASH = bcrypt.hashSync('roomie-timing-dummy', BCRYPT_ROUNDS);
 type CodePurpose = 'verify' | 'reset';
 const codeKey = (email: string, purpose: CodePurpose) => ({ email_purpose: { email, purpose } });
 
+/**
+ * Accounts of Roomie: sign-up with a university email, the 6-digit email code, login,
+ * password change and reset, profile name and account deletion.
+ *
+ * Shared rules:
+ * - passwords and email codes are stored only as bcrypt hashes;
+ * - a code lives 10 minutes and allows 5 wrong attempts, a new one can be sent once a minute;
+ * - every token carries the user's `tokenVersion`; changing or resetting the password bumps it,
+ *   which logs the user out on all other devices.
+ */
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -37,6 +47,17 @@ export class AuthService {
     private readonly mail: MailService,
   ) {}
 
+  /**
+   * Creates an unconfirmed account and emails a 6-digit code.
+   *
+   * Signing up again with an email that was never confirmed is allowed: it replaces the name and
+   * password and sends a new code, so a typo in the first attempt doesn't lock the email forever.
+   *
+   * @param dto - email (already checked against the list of Lviv university domains), password, name
+   * @returns `{ sent: true }` once the code is saved and the email is sent
+   * @throws ApiException 409 `EMAIL_TAKEN` — the email already has a confirmed account
+   * @throws ApiException 429 `RESEND_TOO_SOON` — repeated sign-up less than a minute after the last code
+   */
   async register(dto: RegisterDto): Promise<{ sent: true }> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (existing?.verified) {
@@ -56,6 +77,18 @@ export class AuthService {
     return { sent: true };
   }
 
+  /**
+   * Confirms the email with the code from the letter and logs the user in.
+   *
+   * The account is marked verified and the code is deleted in one transaction, so a used code
+   * can never be entered a second time.
+   *
+   * @param dto - email and the 6-digit code
+   * @returns a JWT and the user
+   * @throws ApiException 400 `CODE_INVALID` — wrong code, or no code was sent to this email
+   * @throws ApiException 400 `CODE_EXPIRED` — the code is older than 10 minutes
+   * @throws ApiException 429 `TOO_MANY_ATTEMPTS` — 5 wrong attempts; a new code is needed
+   */
   async verifyEmail(dto: VerifyEmailDto): Promise<AuthResultDto> {
     await this.checkCode(dto.email, 'verify', dto.code);
 
@@ -67,6 +100,15 @@ export class AuthService {
     return this.authResult(user);
   }
 
+  /**
+   * Sends a new sign-up code; the previous one stops working and the attempt counter starts over.
+   *
+   * @param email - email of an account that is not confirmed yet
+   * @returns `{ sent: true }`
+   * @throws ApiException 404 `USER_NOT_FOUND` — nobody signed up with this email
+   * @throws ApiException 400 `ALREADY_VERIFIED` — the email is confirmed, the user should log in
+   * @throws ApiException 429 `RESEND_TOO_SOON` — less than a minute since the last code
+   */
   async resendCode(email: string): Promise<{ sent: true }> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) throw new ApiException(404, 'USER_NOT_FOUND', 'Такої пошти немає — зареєструйся');
@@ -77,6 +119,19 @@ export class AuthService {
     return { sent: true };
   }
 
+  /**
+   * Logs in with email and password.
+   *
+   * A wrong password and an unknown email give the same error, and bcrypt runs in both cases
+   * (against a dummy hash when there is no user). Otherwise the message or the response time
+   * would tell anyone which students use Roomie.
+   *
+   * @param dto - email and password
+   * @returns a JWT and the user
+   * @throws ApiException 401 `INVALID_CREDENTIALS` — no such account or wrong password (one message for both)
+   * @throws ApiException 403 `EMAIL_NOT_VERIFIED` — password is right but the email isn't confirmed;
+   *   the frontend sends the user to `/verify`
+   */
   async login(dto: LoginDto): Promise<AuthResultDto> {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
     // One answer for "no such account" and "wrong password", and a bcrypt check in both cases,
@@ -88,6 +143,20 @@ export class AuthService {
     return this.authResult(user);
   }
 
+  /**
+   * Changes the password of a logged-in user and logs them out everywhere else.
+   *
+   * The current password is asked again so a phone left unlocked can't be used to take over
+   * the account. `tokenVersion` goes up, so every older token stops working; the caller gets
+   * a fresh token in the response and stays logged in.
+   *
+   * @param user - the user from the JWT guard
+   * @param dto - current password and the new one (same rules as at sign-up)
+   * @returns a new JWT and the user
+   * @throws ApiException 400 `WRONG_PASSWORD` (field `currentPassword`) — current password doesn't match
+   * @throws ApiException 400 `SAME_PASSWORD` (field `newPassword`) — new password equals the current one
+   * @throws ApiException 401 `TOKEN_INVALID` — the password was changed in parallel from another device
+   */
   async changePassword(user: User, dto: ChangePasswordDto): Promise<AuthResultDto> {
     const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash);
     if (!ok) throw new ApiException(400, 'WRONG_PASSWORD', 'Поточний пароль неправильний', 'currentPassword');
@@ -122,6 +191,17 @@ export class AuthService {
     return { sent: true };
   }
 
+  /**
+   * Sets a new password with the code from the "forgot password" email and logs the user in.
+   *
+   * A reset code is a separate kind of code: a sign-up code can't reset a password and the other
+   * way round. Whoever reset the password may not be the only one who knew the old one, so all
+   * other sessions are ended (`tokenVersion` goes up).
+   *
+   * @param dto - email, the 6-digit reset code and the new password
+   * @returns a JWT and the user
+   * @throws ApiException 400 `CODE_INVALID` / `CODE_EXPIRED`, 429 `TOO_MANY_ATTEMPTS` — same code rules as at sign-up
+   */
   async resetPassword(dto: ResetPasswordDto): Promise<AuthResultDto> {
     await this.checkCode(dto.email, 'reset', dto.code);
 
