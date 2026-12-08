@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageLoading, useApp } from "@/components/AppShell";
+import { ActionsMenu, ModerationDialog, type ModerationAction } from "@/components/Moderation";
 import { ProfileCard } from "@/components/ProfileCard";
+import { useRealtime } from "@/components/Realtime";
 import { Alert, Button, ButtonLink, Spinner } from "@/components/ui";
 import { ApiError, type Profile } from "@/lib/api";
 import {
@@ -32,10 +35,12 @@ function merge(list: Message[], more: Message[]) {
 /**
  * /app/matches/[id] — the chat with one match: history (older pages load when you scroll up),
  * new messages in real time over Socket.IO, «друкує…» and read ticks. If the socket is down,
- * messages go through REST.
+ * messages go through REST. «⋯» — report, block or remove the match.
  */
 export function Chat({ matchId }: { matchId: string }) {
   const app = useApp();
+  const router = useRouter();
+  const { refresh } = useRealtime();
   const me = app?.user.id;
 
   /** undefined — loading, null — no such match (or not mine) */
@@ -49,6 +54,7 @@ export function Chat({ matchId }: { matchId: string }) {
   const [online, setOnline] = useState(true);
   const [removed, setRemoved] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [action, setAction] = useState<ModerationAction | null>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
   /** What the next render should do with the scroll: jump to the bottom, or keep the view after older messages were added on top. */
@@ -255,6 +261,7 @@ export function Chat({ matchId }: { matchId: string }) {
               </p>
             </div>
           </button>
+          {!removed && <ActionsMenu onPick={setAction} />}
         </header>
 
         {/* Messages */}
@@ -319,7 +326,34 @@ export function Chat({ matchId }: { matchId: string }) {
         )}
       </div>
 
-      {profileOpen && <ProfileSheet userId={person.id} name={person.name} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && (
+        <ProfileSheet
+          userId={person.id}
+          name={person.name}
+          onClose={() => setProfileOpen(false)}
+          onAction={
+            removed
+              ? undefined
+              : (a) => {
+                  setProfileOpen(false);
+                  setAction(a);
+                }
+          }
+        />
+      )}
+
+      {action && (
+        <ModerationDialog
+          action={action}
+          person={person}
+          matchId={matchId}
+          onClose={() => setAction(null)}
+          onDone={() => {
+            refresh();
+            router.replace("/app/matches");
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -489,7 +523,17 @@ function Composer({ matchId, onSend }: { matchId: string; onSend: (text: string)
 }
 
 /** The other person's profile on top of the chat (`GET /users/:id`). */
-function ProfileSheet({ userId, name, onClose }: { userId: string; name: string; onClose: () => void }) {
+function ProfileSheet({
+  userId,
+  name,
+  onClose,
+  onAction,
+}: {
+  userId: string;
+  name: string;
+  onClose: () => void;
+  onAction?: (a: ModerationAction) => void;
+}) {
   const [profile, setProfile] = useState<Profile | null>();
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -532,6 +576,16 @@ function ProfileSheet({ userId, name, onClose }: { userId: string; name: string;
           <div className="rounded-3xl bg-white p-8 text-center text-body">Анкета недоступна.</div>
         ) : (
           <ProfileCard profile={profile} className="max-w-none" />
+        )}
+        {onAction && profile && (
+          <div className="mt-2 flex gap-2 rounded-3xl bg-white p-3">
+            <button type="button" onClick={() => onAction("report")} className="flex-1 rounded-full border-2 border-line py-2.5 font-medium text-ink hover:border-mint">
+              Поскаржитись
+            </button>
+            <button type="button" onClick={() => onAction("block")} className="flex-1 rounded-full border-2 border-line py-2.5 font-medium text-warning hover:border-warning">
+              Заблокувати
+            </button>
+          </div>
         )}
       </div>
     </div>
