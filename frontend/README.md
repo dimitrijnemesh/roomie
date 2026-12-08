@@ -9,7 +9,15 @@ npm install
 npm run dev     # http://localhost:3000
 npm run build
 npm run lint
+npm test        # модульні тести (Vitest)
+npm run smoke   # димовий тест — після npm run build
 ```
+
+## Тести
+
+- **Модульні (Vitest):** файли `src/**/*.test.ts` поруч із кодом, напр. `src/lib/validation.test.ts` — правила пошти, пароля, імені й підказка при опечатці в домені. Запуск: `npm test`.
+- **Димовий:** `scripts/smoke.mjs` запускає зібраний сайт і перевіряє, що `/`, `/login`, `/register`, `/forgot-password` відповідають 200. Запуск: `npm run build && npm run smoke`.
+- **CI:** `.github/workflows/frontend.yml` у кожному PR із змінами у `frontend/` запускає `npm ci` → lint → тести → збірку → димовий тест. PR з червоним CI не зливаємо.
 
 ## Сторінки
 
