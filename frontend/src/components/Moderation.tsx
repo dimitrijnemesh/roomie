@@ -118,6 +118,8 @@ export function ModerationDialog({
       },
       (e) => {
         setBusy(false);
+        // The other person removed (or blocked) first — the match is already gone, which is what we wanted.
+        if (e instanceof ApiError && e.code === "MATCH_NOT_FOUND") return after();
         setError(e instanceof ApiError ? e.message : "Щось пішло не так, спробуй ще раз");
       },
     );

@@ -61,8 +61,9 @@ export function Chat({ matchId }: { matchId: string }) {
   const scrollIntent = useRef<"bottom" | { height: number; top: number } | null>(null);
 
   const markRead = useCallback(() => {
-    if (document.visibilityState === "visible") chatApi.read(matchId).catch(() => undefined);
-  }, [matchId]);
+    // Refresh the matches list after reading, so «Метчі» badge and last message are up to date.
+    if (document.visibilityState === "visible") chatApi.read(matchId).then(refresh, () => undefined);
+  }, [matchId, refresh]);
 
   const load = useCallback(() => {
     Promise.all([matchesApi.list(), chatApi.history(matchId)]).then(

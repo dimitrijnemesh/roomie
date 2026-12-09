@@ -58,6 +58,8 @@ export function RealtimeProvider({ me, children }: { me: string | null; children
     const chatOpen = (matchId: string) => window.location.pathname === `/app/matches/${matchId}` && document.visibilityState === "visible";
 
     const onMessage = (m: Message) => {
+      // The open chat marks it read right away; its `message:read` refreshes the list, so the badge doesn't blink +1.
+      if (m.authorId !== me && chatOpen(m.matchId)) return;
       refresh().then((list) => {
         if (m.authorId === me || chatOpen(m.matchId)) return;
         const match = list?.find((x) => x.id === m.matchId);
