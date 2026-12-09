@@ -7,8 +7,8 @@ export const DEMO_EMAIL = 'demo@lpnu.ua';
 /** Shared password of all demo accounts (meets the sign-up rules: letter, digit, symbol). */
 export const DEMO_PASSWORD = 'Roomie2026!';
 
-type Habits = { sleep: 'early' | 'late' | 'flexible'; clean: number; smoking: boolean; guests: 'never' | 'rarely' | 'often' };
-type Looking = { roommateGender: 'male' | 'female' | 'any'; housing: 'dorm' | 'flat' | 'any'; budget: [number, number]; district?: string };
+export type Habits = { sleep: 'early' | 'late' | 'flexible'; clean: number; smoking: boolean; guests: 'never' | 'rarely' | 'often' };
+export type Looking = { roommateGender: 'male' | 'female' | 'any'; housing: 'dorm' | 'flat' | 'any'; budget: [number, number]; district?: string };
 
 export interface DemoStudent {
   /** Short key used below to describe swipes and matches. */
