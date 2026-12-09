@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Response } from 'express';
 import { ApiException } from '../exceptions/api.exception';
 
@@ -34,6 +35,16 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const bodyError = exception as { type?: string; status?: number };
     if (bodyError?.type === 'entity.too.large') {
       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Забагато даних у запиті' } });
+    }
+
+    // Races between two requests surface as database errors; they are the client's 404 / 409, not a crash.
+    if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      if (exception.code === 'P2025') {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: MESSAGES[404] } });
+      }
+      if (exception.code === 'P2002') {
+        return res.status(409).json({ error: { code: 'CONFLICT', message: 'Такий запис уже існує — онови сторінку' } });
+      }
     }
 
     this.logger.error(exception);

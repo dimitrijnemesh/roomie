@@ -105,7 +105,7 @@ describe('Буст GET / POST /boost (e2e)', () => {
 
 describe('Ціна Бусту з конфігу (e2e)', () => {
   afterEach(() => {
-    delete process.env.BOOST_PRICE_UAH;
+    process.env.BOOST_PRICE_UAH = '';
   });
 
   it('BOOST_PRICE_UAH потрапляє в GET /boost', async () => {

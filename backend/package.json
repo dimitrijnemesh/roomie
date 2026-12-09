@@ -14,7 +14,8 @@
     "prisma:studio": "prisma studio",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
     "test": "jest",
-    "docs": "typedoc"
+    "docs": "typedoc",
+    "seed": "ts-node src/seed/run.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

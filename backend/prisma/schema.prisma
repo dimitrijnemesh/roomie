@@ -142,6 +142,8 @@ model Profile {
   looking    Json?
   updatedAt  DateTime @updatedAt
 
+  /// Feed filters: university first (the most common filter), then «who I'm looking for» and course.
+  @@index([university, gender, course])
   @@map("profiles")
 }
 

@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { User } from '@prisma/client';
-import { ApiErrorDto } from '../auth/dto/responses.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ApiAuthErrors, ApiErrorExamples } from '../common/swagger/api-error-examples';
+import { CHAT_ERRORS as E, SEND_MESSAGE_REQUEST_EXAMPLES } from './chat.examples';
 import { ChatService } from './chat.service';
 import { MessageDto, MessagePageDto, MessagesQueryDto, ReadResultDto, SendMessageDto } from './dto/message.dto';
 import { MESSAGES_PAGE_SIZE } from './message-text';
@@ -21,9 +22,10 @@ export class ChatController {
       'щоб підвантажити старіші, передай `before` = id першого повідомлення з `items`, поки `hasMore` = true.',
   })
   @ApiResponse({ status: 200, type: MessagePageDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'VALIDATION_ERROR (field: before) — такого повідомлення в цьому чаті немає' })
-  @ApiResponse({ status: 403, type: ApiErrorDto, description: 'NOT_YOUR_MATCH' })
-  @ApiResponse({ status: 404, type: ApiErrorDto, description: 'MATCH_NOT_FOUND' })
+  @ApiErrorExamples(400, E.badBefore)
+  @ApiAuthErrors()
+  @ApiErrorExamples(403, E.notYours)
+  @ApiErrorExamples(404, E.notFound)
   history(@CurrentUser() user: User, @Param('id') id: string, @Query() query: MessagesQueryDto) {
     return this.chat.history(user.id, id, query.before);
   }
@@ -35,10 +37,12 @@ export class ChatController {
       'Запасний шлях, коли WebSocket недоступний. Повідомлення одразу приходить обом через WebSocket ' +
       '(`message:new`). Текст обрізається по краях; 1–2000 символів.',
   })
+  @ApiBody({ schema: { $ref: getSchemaPath(SendMessageDto) }, examples: SEND_MESSAGE_REQUEST_EXAMPLES })
   @ApiResponse({ status: 201, type: MessageDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'MESSAGE_EMPTY · MESSAGE_TOO_LONG (field: text)' })
-  @ApiResponse({ status: 403, type: ApiErrorDto, description: 'NOT_YOUR_MATCH' })
-  @ApiResponse({ status: 404, type: ApiErrorDto, description: 'MATCH_NOT_FOUND' })
+  @ApiErrorExamples(400, E.empty, E.tooLong)
+  @ApiAuthErrors()
+  @ApiErrorExamples(403, E.notYours)
+  @ApiErrorExamples(404, E.notFound)
   send(@CurrentUser() user: User, @Param('id') id: string, @Body() dto: SendMessageDto) {
     return this.chat.send(user.id, id, dto.text);
   }
@@ -52,8 +56,9 @@ export class ChatController {
       'а співрозмовник отримує `message:read` через WebSocket. Те саме робить подія `message:read` від клієнта.',
   })
   @ApiResponse({ status: 200, type: ReadResultDto })
-  @ApiResponse({ status: 403, type: ApiErrorDto, description: 'NOT_YOUR_MATCH' })
-  @ApiResponse({ status: 404, type: ApiErrorDto, description: 'MATCH_NOT_FOUND' })
+  @ApiAuthErrors()
+  @ApiErrorExamples(403, E.notYours)
+  @ApiErrorExamples(404, E.notFound)
   read(@CurrentUser() user: User, @Param('id') id: string) {
     return this.chat.markRead(user.id, id);
   }

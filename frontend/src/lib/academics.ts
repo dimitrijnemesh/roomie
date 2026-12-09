@@ -1,5 +1,5 @@
 // Faculties → specialties → programs of the allowed universities (official 2025 admission lists,
-// vstup.osvita.ua). The same file is used by the backend: backend/src/config/academics.json.
+// vstup.osvita.ua). The same file is used by the backend: backend/src/config/academics.data.json.
 import data from "./academics.json";
 
 export type Specialty = { name: string; programs: string[] };

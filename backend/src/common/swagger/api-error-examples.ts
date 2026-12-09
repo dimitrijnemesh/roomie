@@ -5,19 +5,23 @@ export interface ErrorExample {
   code: string;
   message: string;
   field?: string;
+  /** Example name in Swagger when the same code and field have several messages. */
+  name?: string;
 }
 
-export const err = (code: string, message: string, field?: string): ErrorExample => ({ code, message, field });
+export const err = (code: string, message: string, field?: string, name?: string): ErrorExample => ({ code, message, field, name });
 
 /** Errors many protected endpoints share. */
 export const COMMON_ERRORS = {
   unauthorized: err('UNAUTHORIZED', 'Потрібно увійти'),
   tokenInvalid: err('TOKEN_INVALID', 'Сесія закінчилась, увійди знову'),
   profileIncomplete: err('PROFILE_INCOMPLETE', 'Спершу заповни анкету'),
+  /** From the HTTP rate limiter (ThrottlerGuard) via ApiExceptionFilter. */
+  tooManyRequests: err('TOO_MANY_REQUESTS', 'Забагато запитів, спробуй пізніше'),
 };
 
 /** Swagger key of an example: the code, plus the field when one code has several examples. */
-export const exampleKey = (e: ErrorExample) => (e.field ? `${e.code} (${e.field})` : e.code);
+export const exampleKey = (e: ErrorExample) => e.name ?? (e.field ? `${e.code} (${e.field})` : e.code);
 
 /**
  * One Swagger response with a ready example for every error it can return, in exactly the shape

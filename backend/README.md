@@ -1,164 +1,339 @@
-# Roomie — backend context
+# Roomie — бекенд
 
-> **For Claude:** this is the context for the Roomie backend. Follow it. When something is marked **OPEN**, ask the lead (Дімітрій Немеш) before deciding.
+API для Roomie: студенти львівських вишів шукають сусіда — анкета, свайпи, метчі, чат, «Буст».
+NestJS 11 + Prisma 6 + PostgreSQL 16, Socket.IO для чату, Swagger, Jest (модульні й e2e тести).
 
-## What it is
-**Roomie** is a web app where students of **Lviv universities** find a roommate, like "Tinder for roommates". The team is from Lviv Polytechnic, but the app is for every university in Lviv. Students sign up with their university email and fill in a profile (habits, budget, what they're looking for). Then they swipe other students. A mutual like creates a **match**, and a match opens a **real-time chat**. The only paid feature is **«Буст»** (Boost): it shows your card higher in the feed. The MVP takes **4 weeks** and is a website only.
+- Живий опис API з прикладами кожної відповіді й помилки: **http://localhost:4000/api/docs** (JSON — `/api/docs-json`).
+- Правила коду — `CONVENTIONS.md` у корені репозиторію.
 
-- The team is 2 frontend devs, 2 backend devs, and the lead, who is fullstack.
-- All user-facing text is in **Ukrainian**, including error messages. Code, commits and identifiers are in English.
+---
 
-## Stack
-- **Framework:** NestJS (TypeScript) built as a **modular monolith**, not microservices.
-- **Data:** PostgreSQL with Prisma.
-- **Auth:** JWT, with bcrypt for passwords.
-- **Chat:** Socket.IO.
-- **API docs:** Swagger at `/api/docs`.
-- **Other services:** Cloudinary for photos, GitHub Actions for CI, Railway for deploy.
-- **Run locally:** `docker compose up` starts the API and Postgres. Secrets go in `.env`, and `.env.example` is committed.
-- **Email:** Gmail SMTP from roomie.ua@gmail.com. **OPEN:** we may switch to our own domain with Resend.
+## 1. Як запустити
 
-## Modules
-`Auth` · `Mail` · `Profile` · `Photos` · `Feed` · `Swipes` · `Chat` · `Boost` · `Moderation`
+Потрібні Docker Desktop і Node.js 22+. Команди — з папки `backend`.
 
-Each module has its own folder with `*.module.ts`, `*.controller.ts`, `*.service.ts` and `dto/`. A global JWT guard protects every route except `/auth/*`.
-
-```
-request → JWT guard → controller (DTO validation) → service → Prisma → PostgreSQL → JSON
-```
-
-## Database
-| Table | Fields |
-|---|---|
-| `users` | id, email, passwordHash, name, verified, onboarded, createdAt |
-| `email_codes` | email, codeHash, expiresAt, attempts |
-| `profiles` | userId, age, university, institute, course, bio, habits (JSON), looking (JSON) |
-| `photos` | id, userId, url, position |
-| `swipes` | fromId, toId, liked, createdAt — unique (fromId, toId) |
-| `matches` | id, userAId, userBId, createdAt — unique pair |
-| `messages` | id, matchId, authorId, text, createdAt, readAt |
-| `boosts` | userId, plan, until |
-| `reports` | id, fromId, userId, reason |
-| `blocks` | fromId, userId |
-
-## API
-All requests and responses are JSON. Every route except auth needs the header `Authorization: Bearer <token>`.
-
-### Auth (week 1)
-| Endpoint | Body | Success | Errors |
-|---|---|---|---|
-| `POST /auth/register` | `{email, password, name}` | `201 {sent:true}` | `400 EMAIL_NOT_STUDENT`, `400 WEAK_PASSWORD`, `409 EMAIL_TAKEN` |
-| `POST /auth/verify-email` | `{email, code}` | `200 {accessToken, user}` | `400 CODE_INVALID`, `400 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
-| `POST /auth/resend-code` | `{email}` | `200 {sent:true}` | `429` if less than 60 s since the last code |
-| `POST /auth/login` | `{email, password}` | `200 {accessToken, user}` | `401 INVALID_CREDENTIALS`, `403 EMAIL_NOT_VERIFIED` |
-| `GET /auth/me` | — | `200 {id, email, name, verified, onboarded}` | `401` |
-| `POST /auth/change-password` | `{currentPassword, newPassword}` | `200 {accessToken, user}` — старі токени недійсні | `400 WRONG_PASSWORD`, `400 SAME_PASSWORD`, `400 WEAK_PASSWORD` |
-| `POST /auth/forgot-password` | `{email}` | завжди `200 {sent:true}`; лист з кодом лише якщо пошта є | `429` |
-| `POST /auth/reset-password` | `{email, code, newPassword}` | `200 {accessToken, user}` — старі токени недійсні | `400 CODE_INVALID`, `400 CODE_EXPIRED`, `400 WEAK_PASSWORD`, `429 TOO_MANY_ATTEMPTS` |
-| `PATCH /auth/me` | `{name}` | `200 {id, email, name, verified, onboarded}` | `400 INVALID_NAME` |
-| `DELETE /auth/me` | `{password}` | `200 {deleted:true}` — користувач, анкета, фото (і файли), коди | `400 WRONG_PASSWORD` |
-
-The verification code:
-- has 6 digits and a purpose: `verify` (sign-up) or `reset` (forgotten password) — one can't be used for the other
-- is valid for 10 minutes
-- allows at most 5 attempts
-- is stored only as a hash
-
-### Later weeks
-- **Profile:**
-  - `GET /profile/me` returns your own profile.
-  - `PUT /profile/me` takes a partial update and returns the full profile.
-  - `POST /profile/me/photos` uploads a photo (multipart). Limits: at most 4 photos, each at most 5 MB.
-  - `DELETE /profile/me/photos/:id` deletes a photo.
-  - `GET /users/:id` returns another user's public profile. It never includes their email.
-- **Feed:**
-  - `GET /feed?limit=10&university=<code>` returns `{items:[{id,name,age,university,institute,course,photos,habits,compatibility,boosted}]}`.
-  - It excludes yourself, people you already swiped, blocked users and incomplete profiles.
-  - It sorts Boosted users first, then by `compatibility` (0–100, based on habits and budget).
-- **Swipes:**
-  - `POST /swipes {targetId, liked}` returns `201 {match:null}` or `{match:{id,user}}`.
-  - It returns `409` if you already swiped that person.
-- **Chat:**
-  - `GET /matches` lists your matches with `lastMessage {text, createdAt, mine}` and `unread`, newest activity first.
-  - `GET /matches/:id/messages?before=<msgId>` returns `{items, hasMore}`: 30 messages per page, oldest first (new ones at the bottom). For older messages pass `before` = id of the first item. It returns `403 NOT_YOUR_MATCH` if the match isn't yours.
-  - `POST /matches/:id/messages {text}` sends a message, 1–2000 characters (fallback when the socket isn't available). Errors: `400 MESSAGE_EMPTY`, `400 MESSAGE_TOO_LONG`, `403 NOT_YOUR_MATCH`.
-  - `POST /matches/:id/read` marks the other person's messages as read and returns `{read}`.
-  - `DELETE /matches/:id` removes a match.
-- **WebSocket:** Socket.IO on the same port as the API, one room per match.
-  - Connect with `io(API_URL, {auth:{token}})` — the same JWT as REST. A bad or old token ends in `connect_error` with message `UNAUTHORIZED`.
-  - After the server joins your rooms it sends `ready`; from then on the chat is live.
-  - Client → server (answer comes in the acknowledgement, errors as `{error:{code,message}}`): `message:send {matchId, text}` → the message; `message:read {matchId}` → `{read}`; `typing {matchId, isTyping}` (no answer).
-  - Server → client: `message:new` (message), `message:read {matchId, readerId, readAt}`, `typing {matchId, userId, isTyping}`, `match:new {matchId}`, `match:removed {matchId}` (deleted or blocked).
-  - A message sent through REST also arrives as `message:new`.
-- **Boost and moderation:**
-  - `GET /boost` returns `{active, until}`.
-  - `POST /boost {plan:"week"}` buys a Boost (test payment in the MVP).
-  - `POST /reports {userId, reason: spam|fake|rude|other}` reports a user → `201 {reported:true}`. Errors: `400 CANNOT_REPORT_SELF`, `404 USER_NOT_FOUND`; at most 10 per minute.
-  - `POST /blocks {userId}` blocks a user → `201 {blocked:true, removedMatchId}`: removes your match with the chat and hides you from each other's feed; neither can swipe the other. Blocking again is not an error. Errors: `400 CANNOT_BLOCK_SELF`, `404 USER_NOT_FOUND`.
-
-## Error format (always)
-```json
-{"error":{"code":"EMAIL_NOT_STUDENT","message":"Потрібна студентська пошта львівського університету"}}
-```
-
-## Allowed university emails
-Sign-up is open to students of any Lviv university. The allowed email domains live in **one config list** (for example `ALLOWED_EMAIL_DOMAINS` in `.env`, or a `universities` table with `code, name, emailDomain`), never hard-coded in checks. The university is set from the email domain at sign-up.
-
-Example list (`lpnu.ua` is confirmed; the rest must be checked):
-
-| code | University | Domain |
-|---|---|---|
-| `lpnu` | Львівська політехніка | `lpnu.ua` |
-| `lnu` | ЛНУ ім. Франка | `lnu.edu.ua` — **check** |
-| `ucu` | УКУ | `ucu.edu.ua` — **check** |
-
-Add more by appending to the list. No code changes needed.
-
-## Validation
-The frontend uses the same rules, but the backend always checks again.
-
-| Field | Rule | Message |
-|---|---|---|
-| email | trim, lowercase, domain is in the allowed list (see below), ≤254 | «Потрібна студентська пошта львівського університету» |
-| password | 8–72 chars, ≥1 letter and ≥1 digit | «Мінімум 8 символів, літера і цифра» |
-| name | 2–40 chars: letters, space, `’`, `-` | «Ім’я — від 2 до 40 літер» |
-| code | exactly 6 digits | «Код — 6 цифр» |
-
-## Week 1 (backend)
-| | Tue | Wed | Thu | Fri |
-|---|---|---|---|---|
-| **BE1** | Prisma: `users`, `email_codes` | `register`: validation, bcrypt, send code | `verify-email` + `resend-code`, attempt limits | `login` + JWT, `GET /auth/me` |
-| **BE2** | NestJS + docker compose, `.env.example` | Mail module + email template | Global validation pipe, error filter, CORS, rate limit | Swagger, GitHub Actions, Railway deploy |
-
-**Week 1 is done when**, on the deployed site, a user can:
-1. sign up with a university email
-2. get the email and enter the code
-3. land on `/app`
-4. log out and log in again
-
-## Rules
-- **Branches:** one task = one branch, named after the Jira key, for example `ROOM-12-login`. Commit messages look like `ROOM-12: login endpoint`.
-- **Merging:** changes go into `main` only through a PR reviewed by the lead.
-- **Secrets:** never commit secrets.
-- **Done means:** the code runs in Docker without errors and the endpoint is documented in Swagger.
-
-## Open decisions (ask first)
-1. Login method: password plus email code (the current plan) or code-only login.
-2. Email sending: Gmail SMTP or our own domain with Resend.
-3. Token storage: a Bearer token in localStorage (proposed) or httpOnly cookies.
-4. The Boost price.
-5. The final list of Lviv universities and their real student email domains (do outside emails reach them?).
-
-## Як запустити
 ```bash
-cp .env.example .env        # секрети лише в .env
-docker compose up --build   # API на http://localhost:3000, Swagger на /api/docs
+cp .env.example .env          # один раз; секрети лише в .env
+npm ci
+docker compose up -d db       # PostgreSQL на localhost:5432
+npx prisma migrate deploy     # таблиці
+npm run seed                  # демо-студенти, метчі, повідомлення, Бусти
+npm run start:dev             # API на http://localhost:4000
 ```
-Локально без Docker для API: `docker compose up -d db`, `npx prisma migrate deploy`, `npm run start:dev`.
-Поки `SMTP_USER` у `.env` порожній, код підтвердження не надсилається, а пишеться в консоль API.
 
-## Тести
-Наскрізні (e2e) тести — справжні HTTP-запити до API і окрема база `roomie_test`; листи не надсилаються, коди тести читають напряму.
+- **Swagger:** http://localhost:4000/api/docs — кнопка *Authorize*, встав `accessToken` з `/auth/login`.
+- **Коди з листів:** поки `SMTP_USER` у `.env` порожній, листи не надсилаються, а код видно в консолі API: `SMTP не налаштовано. 761566 — твій код для Roomie → пошта`.
+- **Фронтенд** ходить на `http://localhost:4000` (`NEXT_PUBLIC_API_URL`), сам працює на `http://localhost:3000`: `cd ../frontend && npm ci && npm run dev`.
+- **Усе в Docker:** `docker compose up --build -d` піднімає базу й API (міграції застосовуються під час старту), потім `npm run seed`.
+- Якщо у твоєму старому `.env` ще `PORT=3000`, зміни на `PORT=4000`, `CORS_ORIGIN=http://localhost:3000`, `PUBLIC_URL=http://localhost:4000`.
+
+### Тестові акаунти після `npm run seed`
+
+Пароль в усіх: **`Roomie2026!`**
+
+| Пошта | Хто це |
+|---|---|
+| `demo@lpnu.ua` | **головний демо-акаунт** — входь ним |
+| `demo.taras@lpnu.ua` | метч із демо-акаунтом, листування, 2 непрочитані |
+| `demo.andrii@lnu.edu.ua` | метч із демо-акаунтом, листування прочитане |
+| `demo.maksym@lpnu.ua`, `demo.iryna@lnu.edu.ua`, `demo.dmytro@ldufk.edu.ua` | уже лайкнули демо-акаунт — «Так» на них одразу дає «Це метч!» |
+| `demo.viktoriia@meduniv.lviv.ua`, `demo.nazar@lpnu.ua` | активний Буст — у стрічці першими |
+| `demo.sofiia@lpnu.ua`, `demo.olena@lnu.edu.ua` | метч між собою з листуванням (можна відкрити чат з двох браузерів) |
+| ще 6 `demo.*` | різні виші й звички, щоб у стрічці була різна сумісність |
+
+Що є після seed: 15 студентів із 4 вишів з повними анкетами й фото, 4 метчі з 10 повідомленнями, 5 лайків без відповіді, 2 активні Бусти й 1 прострочений.
+Фото — згенеровані заглушки (кольоровий фон і силует), не фото людей.
+
+`npm run seed` можна запускати знову: він видаляє **лише** демо-акаунти (`demo@lpnu.ua` і `demo.*@…`) разом з їхніми фото й створює наново. Твої акаунти не чіпає. На продакшені (`NODE_ENV=production`) не запускається без `SEED_FORCE=1`.
+
+---
+
+## 2. Загальні правила API
+
+- Усе в JSON, крім завантаження фото (`multipart/form-data`, поле `photo`).
+- Токен: `Authorization: Bearer <accessToken>`. Без токена працюють лише `/auth/register`, `/auth/verify-email`, `/auth/resend-code`, `/auth/login`, `/auth/forgot-password`, `/auth/reset-password`.
+- Токен живе 7 днів (`JWT_EXPIRES_IN`). Після зміни або відновлення пароля всі старі токени стають недійсними — зберігай новий `accessToken` з відповіді.
+- **Будь-яка помилка** має один формат:
+
+  ```json
+  { "error": { "code": "EMAIL_NOT_STUDENT", "message": "Потрібна студентська пошта львівського університету", "field": "email" } }
+  ```
+  `message` — українською, можна показувати користувачу як є. `field` є, коли помилка стосується конкретного поля форми.
+- Ліміти запитів з одного IP за хвилину: усе разом — 120; реєстрація, повторний код, «забув пароль», видалення акаунта — 5; вхід, код з листа, новий пароль, зміна пароля, скарги — 10; фото й зміна імені — 20. Понад ліміт — `429 TOO_MANY_REQUESTS`. У сокеті — до 20 повідомлень за 10 с на користувача.
+- Дати — ISO-рядки в UTC (`2026-12-09T15:22:16.383Z`), дата народження — `YYYY-MM-DD`.
+
+---
+
+## 3. Ендпоінти
+
+🔒 — потрібен токен (без нього — `401 UNAUTHORIZED`, із поганим — `401 TOKEN_INVALID`). Повні схеми й приклад кожної помилки — у Swagger.
+
+### Акаунт і вхід (`auth`)
+
+| Метод і шлях | | Тіло запиту | Успіх | Помилки |
+|---|---|---|---|---|
+| `POST /auth/register` | | `{email, password, name}` | `201 {sent: true}` | 400 `EMAIL_NOT_STUDENT` `WEAK_PASSWORD` `INVALID_NAME` · 409 `EMAIL_TAKEN` · 429 `RESEND_TOO_SOON` · 503 `MAIL_SEND_FAILED` |
+| `POST /auth/verify-email` | | `{email, code}` | `200 {accessToken, user}` | 400 `CODE_INVALID` `CODE_EXPIRED` · 429 `TOO_MANY_ATTEMPTS` |
+| `POST /auth/resend-code` | | `{email}` | `200 {sent: true}` | 400 `ALREADY_VERIFIED` · 404 `USER_NOT_FOUND` · 429 `RESEND_TOO_SOON` · 503 `MAIL_SEND_FAILED` |
+| `POST /auth/login` | | `{email, password}` | `200 {accessToken, user}` | 401 `INVALID_CREDENTIALS` · 403 `EMAIL_NOT_VERIFIED` → веди на `/verify` |
+| `GET /auth/me` | 🔒 | — | `200 user` | 401 |
+| `PATCH /auth/me` | 🔒 | `{name}` | `200 user` | 400 `INVALID_NAME` |
+| `POST /auth/change-password` | 🔒 | `{currentPassword, newPassword}` | `200 {accessToken, user}` — **новий токен** | 400 `WRONG_PASSWORD` `WEAK_PASSWORD` `SAME_PASSWORD` |
+| `POST /auth/forgot-password` | | `{email}` | `200 {sent: true}` — завжди, навіть якщо такої пошти немає | 400 `EMAIL_NOT_STUDENT` · 429 |
+| `POST /auth/reset-password` | | `{email, code, newPassword}` | `200 {accessToken, user}` | 400 `CODE_INVALID` `CODE_EXPIRED` `WEAK_PASSWORD` · 429 `TOO_MANY_ATTEMPTS` |
+| `DELETE /auth/me` | 🔒 | `{password}` | `200 {deleted: true}` — разом з анкетою, фото, метчами й листуванням | 400 `WRONG_PASSWORD` |
+
+```json
+// 200 /auth/login, /auth/verify-email
+{ "accessToken": "eyJhbGciOi…", "user": { "id": "cmxgggn8q0000evgrz5627p4w", "email": "demo@lpnu.ua", "name": "Демо", "verified": true, "onboarded": true } }
+```
+
+Код з листа — 6 цифр, діє 10 хвилин, 5 спроб; новий можна попросити раз на 60 с. `onboarded: false` → веди на `/onboarding`.
+
+### Анкета і фото (`profile`)
+
+| Метод і шлях | | Тіло запиту | Успіх | Помилки |
+|---|---|---|---|---|
+| `GET /profile/me` | 🔒 | — | `200 profile` (до першого збереження — порожня, не 404) | 401 |
+| `PUT /profile/me` | 🔒 | будь-яка частина анкети (див. нижче) | `200 profile` | 400 `VALIDATION_ERROR` (`field` каже, яке поле) |
+| `POST /profile/me/photos` | 🔒 | `multipart/form-data`, поле `photo` | `201 [{id, url}]` — усі мої фото | 400 `PHOTO_REQUIRED` `PHOTO_INVALID` `TOO_MANY_PHOTOS` · 413 `PAYLOAD_TOO_LARGE` |
+| `DELETE /profile/me/photos/:id` | 🔒 | — | `200 [{id, url}]` | 404 `PHOTO_NOT_FOUND` |
+| `PUT /profile/me/photos/order` | 🔒 | `{ids: [...]}` — усі свої фото в новому порядку | `200 [{id, url}]` | 400 `INVALID_ORDER` |
+| `GET /users/:id` | 🔒 | — | `200` публічна анкета (без пошти й дати народження) | 404 `USER_NOT_FOUND` |
+
+```json
+// 200 /profile/me
+{
+  "id": "cmxgggn8q0000evgrz5627p4w", "name": "Демо", "university": "lpnu",
+  "gender": "male", "birthDate": "2007-09-01", "age": 19,
+  "degree": "bachelor", "faculty": "Інститут комп’ютерних наук та інформаційних технологій",
+  "specialty": "Комп’ютерні науки", "specialization": null, "course": 1,
+  "bio": "Шукаю спокійного сусіда в гуртожиток.",
+  "habits": { "sleep": "early", "clean": 4, "smoking": false, "guests": "rarely" },
+  "looking": { "roommateGender": "any", "housing": "any", "budget": [2000, 5000], "district": "Сихів" },
+  "photos": [{ "id": "cmxgggna40002evgrzyeivn69", "url": "http://localhost:4000/uploads/8bd4….webp" }],
+  "onboarded": true
+}
+```
+
+Поля анкети (усі необов’язкові в одному запиті — можна зберігати по кроках):
+
+| Поле | Значення |
+|---|---|
+| `gender` | `male` · `female` |
+| `birthDate` | `YYYY-MM-DD`, вік 16–60 (29 лютого — лише у високосний рік) |
+| `degree` | `bachelor` · `master` · `phd` |
+| `faculty`, `specialty` | назви зі списку свого вишу (`src/config/academics.data.json`) |
+| `specialization` | освітня програма, до 120 символів; `""` — прибрати |
+| `course` | бакалавр і PhD 1–4, магістр 1–2 (у ЛНМУ 1–6) |
+| `bio` | до 300 символів |
+| `habits` | `sleep`: `early` · `late` · `flexible`; `clean`: 1–5; `smoking`: true/false; `guests`: `never` · `rarely` · `often` |
+| `looking` | `roommateGender`: `male` · `female` · `any`; `housing`: `dorm` · `flat` · `any`; `budget`: `[від, до]`, 0–100 000 грн; `district` до 60 символів |
+
+`habits` і `looking` замінюються цілком — надсилай об’єкт повністю. `university` береться з домену пошти, його не передають.
+Анкета повна (`onboarded: true`), коли є стать, дата народження, ступінь, факультет, спеціальність, курс, звички, «що шукаю» і хоча б одне фото.
+Фото: JPG, PNG, WEBP або HEIF до 5 МБ, до 4 штук; сервер перетворює на WEBP до 1080×1350 і прибирає EXIF (GPS). Перше фото — головне.
+
+### Стрічка, свайпи, метчі (`feed`, `swipes`)
+
+| Метод і шлях | | Запит | Успіх | Помилки |
+|---|---|---|---|---|
+| `GET /feed` | 🔒 | `?limit=10&university=&roommateGender=&housing=&budgetFrom=&budgetTo=&course=` | `200 {items, message?}` | 400 `VALIDATION_ERROR` · 403 `PROFILE_INCOMPLETE` → `/onboarding` |
+| `POST /swipes` | 🔒 | `{targetId, liked}` | `201 {match: null}` або `{match: {id, user}}` — «Це метч!» | 400 `CANNOT_SWIPE_SELF` · 403 `PROFILE_INCOMPLETE` · 404 `USER_NOT_FOUND` · 409 `ALREADY_SWIPED` |
+| `GET /matches` | 🔒 | — | `200 [...]` спершу найсвіжіша активність | 401 |
+| `DELETE /matches/:id` | 🔒 | — | `204` — метч і переписка видалені | 403 `NOT_YOUR_MATCH` · 404 `MATCH_NOT_FOUND` |
+
+У стрічці: не я, не ті, кого я вже свайпнув, не заблоковані (в обидва боки), лише повні анкети, стать підходить в обидва боки, житло сумісне, бюджети перетинаються.
+Порядок: спершу з активним Бустом, далі за `compatibility` — **25 % за кожну з 4 звичок, що збіглися** (`matchedHabits`). Бюджет і житло — фільтри, а не бали. Фільтри в запиті на цей раз замінюють налаштування з анкети. Порожній `items` приходить разом із `message` для показу.
+
+```json
+// 200 /feed?limit=1
+{ "items": [{
+  "id": "cmxgggnuz001eevgr4z96f64q", "name": "Вікторія", "university": "lnmu", "gender": "female", "age": 21,
+  "degree": "master", "faculty": "Стоматологічний факультет", "specialty": "Стоматологія", "specialization": null, "course": 3,
+  "bio": "Стоматологиня, люблю порядок і рослини.",
+  "habits": { "sleep": "flexible", "clean": 5, "smoking": false, "guests": "rarely" },
+  "looking": { "roommateGender": "any", "housing": "any", "budget": [2500, 5000] },
+  "photos": [{ "id": "cmxgggnvz001gevgrjrgf8org", "url": "http://localhost:4000/uploads/d50f….webp" }],
+  "compatibility": 100, "matchedHabits": ["sleep", "clean", "smoking", "guests"], "boosted": true
+}] }
+
+// 200 /matches
+[{ "id": "cmxgggnw3001ievgrrbk5irdp",
+   "user": { "id": "cmxgggna90003evgr5hha7j00", "name": "Тарас", "age": 20, "university": "lpnu", "photo": "http://localhost:4000/uploads/abd3….webp" },
+   "createdAt": "2026-12-07T18:22:16.383Z", "lastActivityAt": "2026-12-09T18:03:16.383Z",
+   "lastMessage": { "text": "Близько 16:00 підходить?", "createdAt": "2026-12-09T18:03:16.383Z", "mine": false },
+   "unread": 2 }]
+```
+
+`lastMessage` — `null`, поки в чаті нічого не написали.
+
+### Чат (`chat`)
+
+| Метод і шлях | | Запит | Успіх | Помилки |
+|---|---|---|---|---|
+| `GET /matches/:id/messages` | 🔒 | `?before=<id найстарішого повідомлення>` | `200 {items, hasMore}` — по 30, нові знизу | 400 `VALIDATION_ERROR` (`before`) · 403 `NOT_YOUR_MATCH` · 404 `MATCH_NOT_FOUND` |
+| `POST /matches/:id/messages` | 🔒 | `{text}`, 1–2000 символів | `201 message` (і `message:new` у сокет обом) | 400 `MESSAGE_EMPTY` `MESSAGE_TOO_LONG` · 403 `NOT_YOUR_MATCH` · 404 `MATCH_NOT_FOUND` |
+| `POST /matches/:id/read` | 🔒 | — | `200 {read: 2}` — скільки позначено прочитаними | 403 `NOT_YOUR_MATCH` · 404 `MATCH_NOT_FOUND` |
+
+```json
+// 200 /matches/:id/messages
+{ "items": [{ "id": "cmxgggnwa001pevgr621paxs4", "matchId": "cmxgggnw3001ievgrrbk5irdp", "authorId": "cmxgggn8q0000evgrz5627p4w",
+              "text": "Привіт! Ще шукаєш сусіда в гуртожиток?", "createdAt": "2026-12-09T15:22:16.383Z", "readAt": "2026-12-09T15:23:16.383Z" }],
+  "hasMore": false }
+```
+
+Моє повідомлення — коли `authorId` дорівнює моєму `id` з `/auth/me`. `readAt: null` — ще не прочитане. Старіші сторінки: `before` = `id` першого (найстарішого) повідомлення з `items`, поки `hasMore: true`.
+
+### Модерація (`moderation`)
+
+| Метод і шлях | | Тіло | Успіх | Помилки |
+|---|---|---|---|---|
+| `POST /reports` | 🔒 | `{userId, reason}`, `reason`: `spam` · `fake` · `rude` · `other` | `201 {reported: true}` | 400 `CANNOT_REPORT_SELF` `VALIDATION_ERROR` · 404 `USER_NOT_FOUND` · 429 (понад 10/хв) |
+| `POST /blocks` | 🔒 | `{userId}` | `201 {blocked: true, removedMatchId}` | 400 `CANNOT_BLOCK_SELF` · 404 `USER_NOT_FOUND` |
+
+Блок прибирає метч разом із перепискою (обидва отримують `match:removed`), ховає обох одне від одного в стрічці, свайпнути заблокованого не можна. `removedMatchId` — `null`, якщо метчу не було. Повторний блок — не помилка. Скарга сама по собі не блокує.
+
+### Буст (`boost`)
+
+| Метод і шлях | | Тіло | Успіх | Помилки |
+|---|---|---|---|---|
+| `GET /boost` | 🔒 | — | `200 {active: false, until: null, price: 99}` | 401 |
+| `POST /boost` | 🔒 | `{plan: "week"}` | `200 {active: true, until, price}` | 400 `VALIDATION_ERROR` (`plan`) · 403 `PROFILE_INCOMPLETE` |
+
+Тестова оплата — гроші не списуються. `week` — 7 днів; якщо Буст ще діє, продовжується від поточного кінця. `price` — з `BOOST_PRICE_UAH`; `null`, якщо змінна порожня.
+
+---
+
+## 4. WebSocket (чат у реальному часі)
+
+Socket.IO на тому ж порту, що й API. Вхід тим самим JWT:
+
+```ts
+import { io } from "socket.io-client";
+const socket = io(API_URL, { auth: { token } });
+socket.on("connect_error", (e) => { /* e.message === "UNAUTHORIZED" — токена немає або він недійсний: на /login */ });
+socket.on("ready", ({ userId }) => { /* кімнати всіх моїх чатів підключені — з цього моменту нічого не загубиться */ });
+```
+
+`ready` приходить одразу після підключення, коли сервер додав сокет у кімнати всіх метчів користувача. Нові метчі додаються самі, без перепідключення. Після `ready` варто перечитати `GET /matches`, щоб підтягнути те, що прийшло, поки сокета не було.
+
+**Клієнт → сервер** (відповідь приходить в ack у тому самому форматі, що й REST):
+
+| Подія | Дані | Ack при успіху | Ack при помилці `{error: {code, message}}` |
+|---|---|---|---|
+| `message:send` | `{matchId, text}` | повідомлення (як у REST) | `MESSAGE_EMPTY`, `MESSAGE_TOO_LONG`, `NOT_YOUR_MATCH`, `MATCH_NOT_FOUND`, `VALIDATION_ERROR` (немає `matchId`), `TOO_MANY_REQUESTS` (понад 20 за 10 с) |
+| `message:read` | `{matchId}` | `{read: 2}` | `NOT_YOUR_MATCH`, `MATCH_NOT_FOUND`, `VALIDATION_ERROR` |
+| `typing` | `{matchId, isTyping}` | без ack | — |
+
+```ts
+const reply = await socket.timeout(5000).emitWithAck("message:send", { matchId, text: "Привіт!" });
+if ("error" in reply) showError(reply.error.message);
+```
+
+**Сервер → клієнт:**
+
+| Подія | Дані | Коли |
+|---|---|---|
+| `ready` | `{userId}` | сокет підключений до всіх моїх чатів |
+| `message:new` | `{id, matchId, authorId, text, createdAt, readAt}` | нове повідомлення в моєму чаті — і моє теж (надіслане з сокета чи REST, з будь-якої вкладки) |
+| `message:read` | `{matchId, readerId, readAt}` | хтось прочитав повідомлення; якщо `readerId` не я — мої повідомлення до `readAt` прочитані |
+| `typing` | `{matchId, userId, isTyping}` | співрозмовник друкує / перестав |
+| `match:new` | `{matchId}` | новий метч (обом) |
+| `match:removed` | `{matchId}` | метч прибрали або заблокували (обом) — закрий чат |
+
+---
+
+## 5. Коди помилок
+
+| Код | HTTP | Що означає |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | поле не пройшло перевірку; `field` каже яке |
+| `EMAIL_NOT_STUDENT` | 400 | пошта не з дозволених доменів (`lpnu.ua`, `edu.lpnu.ua`, `lnu.edu.ua`, `ldufk.edu.ua`, `meduniv.lviv.ua`) |
+| `WEAK_PASSWORD` | 400 | пароль не 8–72 символи або без літери, цифри й спецсимволу |
+| `INVALID_NAME` | 400 | ім’я не 2–40 літер (можна пробіл, `’`, `-`) |
+| `CODE_INVALID` | 400 | код не 6 цифр або неправильний |
+| `CODE_EXPIRED` | 400 | код старший за 10 хвилин — попроси новий |
+| `ALREADY_VERIFIED` | 400 | пошта вже підтверджена — на вхід |
+| `WRONG_PASSWORD` | 400 | пароль неправильний (зміна пароля, видалення акаунта) |
+| `SAME_PASSWORD` | 400 | новий пароль такий самий, як старий |
+| `PHOTO_REQUIRED` · `PHOTO_INVALID` · `TOO_MANY_PHOTOS` | 400 | немає файлу · не картинка · вже 4 фото |
+| `INVALID_ORDER` | 400 | у новому порядку не всі свої фото або є повтори |
+| `CANNOT_SWIPE_SELF` · `CANNOT_REPORT_SELF` · `CANNOT_BLOCK_SELF` | 400 | дія над собою |
+| `MESSAGE_EMPTY` · `MESSAGE_TOO_LONG` | 400 | порожнє повідомлення · довше за 2000 символів |
+| `UNAUTHORIZED` | 401 | немає токена |
+| `TOKEN_INVALID` | 401 | токен зіпсований, прострочений або старий після зміни пароля — на `/login` |
+| `INVALID_CREDENTIALS` | 401 | неправильна пошта або пароль (одна помилка для обох) |
+| `EMAIL_NOT_VERIFIED` | 403 | пошта не підтверджена — на `/verify` |
+| `PROFILE_INCOMPLETE` | 403 | анкета неповна — на `/onboarding` |
+| `NOT_YOUR_MATCH` | 403 | чужий метч |
+| `USER_NOT_FOUND` · `MATCH_NOT_FOUND` · `PHOTO_NOT_FOUND` | 404 | немає такого (або прихований: неповна анкета, блок) |
+| `EMAIL_TAKEN` | 409 | пошта вже зареєстрована — на вхід |
+| `ALREADY_SWIPED` | 409 | цю людину вже свайпнули |
+| `PAYLOAD_TOO_LARGE` | 413 | фото більше 5 МБ або завеликий запит |
+| `RESEND_TOO_SOON` | 429 | новий код — не частіше ніж раз на 60 с |
+| `TOO_MANY_ATTEMPTS` | 429 | 5 неправильних кодів — попроси новий |
+| `TOO_MANY_REQUESTS` | 429 | забагато запитів (ліміти — розділ 2) |
+| `MAIL_SEND_FAILED` | 503 | лист не надіслано — можна одразу спробувати ще раз |
+| `INTERNAL_ERROR` | 500 | непередбачена помилка сервера |
+
+---
+
+## 6. Змінні оточення (`.env`)
+
+| Змінна | Приклад | Навіщо |
+|---|---|---|
+| `PORT` | `4000` | порт API і сокета |
+| `CORS_ORIGIN` | `http://localhost:3000` | адреси фронтенду через кому; без значення — будь-яка |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `roomie` | для контейнера бази в `docker compose` |
+| `DATABASE_URL` | `postgresql://roomie:roomie@localhost:5432/roomie?schema=public` | підключення Prisma |
+| `JWT_SECRET` | довгий випадковий рядок | підпис токенів; на продакшені — обов’язково свій |
+| `JWT_EXPIRES_IN` | `7d` | скільки живе токен |
+| `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `465` | поштовий сервер |
+| `SMTP_USER`, `SMTP_PASS` | пошта і app password Gmail | порожній `SMTP_USER` — коди пишуться в консоль |
+| `MAIL_FROM` | `"Roomie <roomie.ua@gmail.com>"` | від кого листи |
+| `BOOST_PRICE_UAH` | `99` | ціна тижня Бусту; порожньо — `price: null` |
+| `TRUST_PROXY` | `1` на Railway | щоб ліміти бачили IP студента, а не проксі |
+| `UPLOAD_DIR` | `uploads` | куди зберігаються фото |
+| `PUBLIC_URL` | `http://localhost:4000` | з нього будуються посилання на фото |
+| `NODE_ENV`, `SEED_FORCE` | `production`, `1` | seed на продакшені — лише з `SEED_FORCE=1` |
+
+Тести самі підставляють тестову базу (`TEST_DATABASE_URL`), порожні SMTP і ціну Бусту — див. `test/setup-env.ts`.
+
+---
+
+## 7. Що змінилось у цьому PR (KAN-109)
+
+- **`npm run seed`** — демо-дані: 15 студентів, метчі з листуванням (у чаті з Тарасом 2 непрочитані), лайки, Бусти. Тестові акаунти — розділ 1.
+- **Сокет:** `message:send` обмежений — 20 повідомлень за 10 с на користувача; понад ліміт ack `{error: {code: "TOO_MANY_REQUESTS"}}`. Варто показати `message` і не очищати поле вводу.
+- **`DELETE /matches/:id`:** якщо обидва прибирають метч одночасно, другий отримує `404 MATCH_NOT_FOUND`, а не 500.
+- **Помилки пошти й гонок** тепер теж у форматі `{error}` (`503 MAIL_SEND_FAILED` тощо).
+- **`BOOST_PRICE_UAH=99`** у `.env.example` — `GET /boost` повертає `price: 99`.
+- **Swagger:** у кожного ендпоінта є приклад для кожної помилки; тест перевіряє, що приклади збігаються з реальними відповідями.
+- Індекс для стрічки (виш, стать, курс). Нових полів чи ендпоінтів для фронтенду немає.
+
+---
+
+## 8. Прийняті рішення
+
+| Питання | Рішення |
+|---|---|
+| Вхід | пошта + пароль, пошта підтверджується 6-значним кодом |
+| Листи | Gmail SMTP |
+| Токен | `Authorization: Bearer`, на фронтенді в `localStorage` |
+| Виші | 5 доменів: `lpnu.ua`, `edu.lpnu.ua` (Політехніка), `lnu.edu.ua` (ЛНУ), `ldufk.edu.ua` (ЛДУФК), `meduniv.lviv.ua` (ЛНМУ) — `src/config/universities.ts` |
+| Сумісність | 25 % за кожну з 4 звичок; бюджет і житло — фільтри |
+| Ціна Бусту | `BOOST_PRICE_UAH`, у прикладі 99 грн за тиждень; оплата тестова |
+| Фото | локально в `UPLOAD_DIR` |
+
+---
+
+## 9. Тести
+
+```bash
+npm run lint && npm run build && npm test     # лінтер, збірка, модульні тести
+```
+e2e — справжні HTTP-запити й сокети до API та окрема база `roomie_test`:
 ```bash
 docker compose up -d db
 docker compose exec db psql -U roomie -c "CREATE DATABASE roomie_test"   # один раз
@@ -166,20 +341,8 @@ export TEST_DATABASE_URL=postgresql://roomie:roomie@localhost:5432/roomie_test
 DATABASE_URL=$TEST_DATABASE_URL npx prisma migrate deploy
 npm run test:e2e
 ```
-GitHub Actions запускає їх на кожен PR, який змінює `backend/`.
+GitHub Actions запускає все це на кожен PR, який змінює `backend/`.
 
-## Документація коду
-HTML-документація бекенду генерується з JSDoc-коментарів у коді ([TypeDoc](https://typedoc.org)):
-```bash
-npm run docs        # → backend/docs/
-open docs/index.html
-```
-- Що потрапляє: усе експортоване з `src/` (класи, функції, типи, DTO), разом із коментарями `/** … */`; головна сторінка — цей README. Тести (`*.spec.ts`) не потрапляють.
-- `docs/` генерується наново щоразу й лежить у `.gitignore` — у Git не комітимо.
-- Найповніше описані: `AuthService` (реєстрація, код з листа, вхід, зміна й відновлення пароля), `PhotosService` (завантаження, видалення, порядок фото), `ProfileService` (збереження анкети), `feed/compatibility` (формула сумісності), `profile/age` (розрахунок віку).
-- Як писати коментарі — у `CONVENTIONS.md` у корені репозиторію, розділ «Коментарі»: англійською, пояснювати «чому», над експортованими функціями `/** … */` з `@param`, `@returns`, `@throws`.
+## 10. Документація коду
 
-## Що вже є
-- **Auth:** `POST /auth/register`, `POST /auth/verify-email`, `POST /auth/resend-code`, `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `PATCH /auth/me`, `DELETE /auth/me`
-- **Profile:** `GET /profile/me`, `PUT /profile/me` (часткове оновлення; після повної анкети `onboarded = true`), `GET /users/:id`
-- Дозволені пошти: `lpnu.ua`, `edu.lpnu.ua`, `lnu.edu.ua`, `ldufk.edu.ua`, `meduniv.lviv.ua` — список у `src/config/universities.ts`
+`npm run docs` генерує HTML-документацію з JSDoc-коментарів у `backend/docs/` (у Git не комітимо), відкрий `docs/index.html`. Як писати коментарі — `CONVENTIONS.md`, розділ «Коментарі».
