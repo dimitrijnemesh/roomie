@@ -4,11 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { RealtimeProvider, useRealtime } from "@/components/Realtime";
-import { Brand, Spinner } from "@/components/ui";
-import { authApi, boostApi, profileApi, type BoostStatus, type Profile, type User } from "@/lib/api";
+import { Alert, Brand, Button, Spinner } from "@/components/ui";
+import { ApiError, authApi, boostApi, profileApi, type BoostStatus, type Profile, type User } from "@/lib/api";
 import { formatBoostUntil } from "@/lib/boost";
 import { closeSocket } from "@/lib/chat";
-import { clearToken, getToken } from "@/lib/session";
+import { clearToken, getToken, subscribeAuth } from "@/lib/session";
 
 type AppState = {
   user: User;
@@ -60,6 +60,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [boost, setBoost] = useState<BoostStatus | null>(null);
+  /** The API couldn't be reached — show a retry instead of logging the user out. */
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const loggingOut = useRef(false);
 
   // Logged-in users with a finished profile only.
   useEffect(() => {
@@ -67,14 +71,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     Promise.all([authApi.me(), profileApi.get()])
       .then(([u, p]) => {
         if (!u.onboarded) return router.replace("/onboarding");
+        setLoadError(undefined);
         setUser(u);
         setProfile(p);
         // The Boost status only decorates the menu: if it fails, the app still works.
         boostApi.status().then(setBoost, () => undefined);
       })
-      .catch(() => {
-        clearToken();
-        router.replace("/login");
+      .catch((e) => {
+        // 401 already cleared the token (see `request`); anything else is the network or the server.
+        if (e instanceof ApiError && e.status === 401) return;
+        setLoadError(e instanceof ApiError ? e.message : "Не вдалося завантажити, спробуй ще раз");
       });
     // Next (cacheComponents) keeps state when you leave — don't show a previous user's data next time.
     return () => {
@@ -82,9 +88,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setProfile(null);
       setBoost(null);
     };
-  }, [router]);
+  }, [router, attempt]);
+
+  // The token is gone (logged out in another tab, or the API said it's no longer valid) → to /login.
+  useEffect(
+    () =>
+      subscribeAuth(() => {
+        if (getToken() || loggingOut.current) return;
+        closeSocket();
+        router.replace("/login");
+      }),
+    [router],
+  );
 
   const logout = useCallback(() => {
+    loggingOut.current = true;
     closeSocket();
     clearToken();
     router.push("/");
@@ -113,7 +131,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
 
           {/* Extra bottom space on phones so the bottom bar doesn't cover the page */}
-          <div className="flex flex-1 flex-col pb-20 sm:pb-0">{children}</div>
+          <div className="flex flex-1 flex-col pb-20 sm:pb-0">
+            {loadError && !ready ? (
+              <main className="mx-auto w-full max-w-md px-4 py-16">
+                <Alert
+                  action={
+                    <Button
+                      onClick={() => {
+                        setLoadError(undefined);
+                        setAttempt((n) => n + 1);
+                      }}
+                      className="px-5 py-2"
+                    >
+                      Спробувати ще раз
+                    </Button>
+                  }
+                >
+                  {loadError}
+                </Alert>
+              </main>
+            ) : (
+              children
+            )}
+          </div>
 
           {ready && (
             <nav
