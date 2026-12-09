@@ -25,7 +25,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="uk" className={`${unbounded.variable} ${rubik.variable} h-full antialiased`}>
+    <html lang="uk" data-scroll-behavior="smooth" className={`${unbounded.variable} ${rubik.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
