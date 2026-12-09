@@ -1,6 +1,6 @@
 import { io, type Socket } from "socket.io-client";
 import { API_URL, request, type Profile } from "./api";
-import { getToken } from "./session";
+import { clearToken, getToken } from "./session";
 
 // ---------- Chat (backend: KAN-56 REST, KAN-57 WebSocket) ----------
 
@@ -74,7 +74,10 @@ export function getSocket(): ChatSocket {
     });
     // A bad or old token: the server refuses, and retrying with the same token is pointless.
     socket.on("connect_error", (err) => {
-      if (err.message === "UNAUTHORIZED") socket?.disconnect();
+      if (err.message === "UNAUTHORIZED") {
+        socket?.disconnect();
+        clearToken(); // the app then sends the user to /login
+      }
     });
   }
   return socket;

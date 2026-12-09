@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PageLoading, useApp } from "@/components/AppShell";
@@ -9,7 +8,7 @@ import { Alert, Button, SuccessOverlay } from "@/components/ui";
 import { ApiError, authApi } from "@/lib/api";
 import { shake, wait } from "@/lib/motion";
 import { universityName } from "@/lib/profile";
-import { clearToken, setToken } from "@/lib/session";
+import { setToken } from "@/lib/session";
 import { useForm } from "@/lib/useForm";
 import { PASSWORD_RULES, validateLoginPassword, validateNewPassword, validatePasswordRepeat } from "@/lib/validation";
 
@@ -135,7 +134,7 @@ function ChangePasswordForm({ email }: { email: string }) {
 }
 
 function DeleteAccount() {
-  const router = useRouter();
+  const app = useApp();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [password, setPassword] = useState("");
@@ -162,8 +161,7 @@ function DeleteAccount() {
       dialogRef.current?.close();
       setDeleted(true);
       await wait(1800);
-      clearToken();
-      router.push("/");
+      app?.logout(); // closes the socket and goes to the landing page
     } catch (err) {
       setLoading(false);
       const e = err instanceof ApiError ? err : null;
