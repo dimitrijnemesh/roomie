@@ -28,6 +28,7 @@ export class AuthController {
   @ApiResponse({ status: 201, type: SentDto })
   @ApiResponse({ status: 400, type: ApiErrorDto, description: 'EMAIL_NOT_STUDENT · WEAK_PASSWORD · INVALID_NAME' })
   @ApiResponse({ status: 409, type: ApiErrorDto, description: 'EMAIL_TAKEN' })
+  @ApiResponse({ status: 503, type: ApiErrorDto, description: 'MAIL_SEND_FAILED — лист не надіслано, можна одразу спробувати ще раз' })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
   }
@@ -53,6 +54,7 @@ export class AuthController {
   @ApiResponse({ status: 400, type: ApiErrorDto, description: 'ALREADY_VERIFIED' })
   @ApiResponse({ status: 404, type: ApiErrorDto, description: 'USER_NOT_FOUND' })
   @ApiResponse({ status: 429, type: ApiErrorDto, description: 'RESEND_TOO_SOON' })
+  @ApiResponse({ status: 503, type: ApiErrorDto, description: 'MAIL_SEND_FAILED — лист не надіслано, можна одразу спробувати ще раз' })
   resendCode(@Body() dto: ResendCodeDto) {
     return this.auth.resendCode(dto.email);
   }

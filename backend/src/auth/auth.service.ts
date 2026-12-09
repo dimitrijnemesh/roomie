@@ -57,6 +57,7 @@ export class AuthService {
    * @returns `{ sent: true }` once the code is saved and the email is sent
    * @throws ApiException 409 `EMAIL_TAKEN` — the email already has a confirmed account
    * @throws ApiException 429 `RESEND_TOO_SOON` — repeated sign-up less than a minute after the last code
+   * @throws ApiException 503 `MAIL_SEND_FAILED` — the email could not be sent; the user can retry right away
    */
   async register(dto: RegisterDto): Promise<{ sent: true }> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
@@ -108,6 +109,7 @@ export class AuthService {
    * @throws ApiException 404 `USER_NOT_FOUND` — nobody signed up with this email
    * @throws ApiException 400 `ALREADY_VERIFIED` — the email is confirmed, the user should log in
    * @throws ApiException 429 `RESEND_TOO_SOON` — less than a minute since the last code
+   * @throws ApiException 503 `MAIL_SEND_FAILED` — the email could not be sent; the user can retry right away
    */
   async resendCode(email: string): Promise<{ sent: true }> {
     const user = await this.prisma.user.findUnique({ where: { email } });
@@ -279,8 +281,15 @@ export class AuthService {
       update: data,
     });
 
-    if (purpose === 'reset') await this.mail.sendPasswordResetCode(user.email, user.name, code);
-    else await this.mail.sendVerificationCode(user.email, user.name, code);
+    try {
+      if (purpose === 'reset') await this.mail.sendPasswordResetCode(user.email, user.name, code);
+      else await this.mail.sendVerificationCode(user.email, user.name, code);
+    } catch (e) {
+      // The code never reached the user: drop it, so the one-minute resend limit doesn't block a retry.
+      await this.prisma.emailCode.deleteMany({ where: { email: user.email, purpose } });
+      this.logger.error(`Лист із кодом не надіслано (${purpose} → ${user.email}): ${e}`);
+      throw new ApiException(503, 'MAIL_SEND_FAILED', 'Не вдалося надіслати лист — спробуй ще раз');
+    }
   }
 
   private async authResult(user: User): Promise<AuthResultDto> {
