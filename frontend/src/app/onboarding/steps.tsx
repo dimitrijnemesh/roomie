@@ -174,7 +174,7 @@ export function StepAbout({ profile, onSaved, onBack, ...labels }: StepProps) {
 
 function Chevron() {
   return (
-    <svg className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+    <svg className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
       <path d="m6 9 6 6 6-6" />
     </svg>
   );
@@ -200,11 +200,11 @@ function BirthDateField({
   );
   const maxDay = month ? daysInMonth(Number(year), Number(month)) : 31;
   const age = day && month && year && Number(day) <= maxDay ? ageFrom(Number(year), Number(month), Number(day)) : null;
-  const select = (invalid: boolean) => `${inputClass(invalid)} w-full cursor-pointer appearance-none pr-9`;
+  const select = (invalid: boolean) => `${inputClass(invalid)} w-full cursor-pointer appearance-none pl-3 pr-7`;
   return (
     <fieldset className="flex flex-col gap-1.5" data-field="birthDate" aria-describedby={error ? "birthDate-error" : undefined}>
       <legend className="mb-1.5 text-sm font-medium text-body">Дата народження</legend>
-      <div className="grid grid-cols-[1fr_1.6fr_1.2fr] gap-2">
+      <div className="grid grid-cols-[1.15fr_1.6fr_1.15fr] gap-2">
         <div className="relative">
           <select aria-label="День" value={day} onChange={(e) => onChange(e.target.value, month, year)} className={select(!!error && !day)}>
             <option value="">День</option>
