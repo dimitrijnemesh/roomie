@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PageLoading, useApp } from "@/components/AppShell";
+import { useRealtime } from "@/components/Realtime";
 import { Alert, Button, ButtonLink } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { matchesApi, shortTime, type MatchListItem } from "@/lib/matches";
@@ -12,6 +13,9 @@ export function Matches() {
   const app = useApp();
   const [items, setItems] = useState<MatchListItem[] | null>(null);
   const [error, setError] = useState<string>();
+  // New messages and matches arrive over the socket — the shared live list replaces the one loaded here.
+  const live = useRealtime().matches;
+  const list = live ?? items;
 
   const load = useCallback(
     () =>
@@ -44,15 +48,15 @@ export function Matches() {
       </div>
 
       <div className="mt-8">
-        {error && !items ? (
+        {error && !list ? (
           <Alert action={<Button onClick={load} className="px-5 py-2">Спробувати ще раз</Button>}>{error}</Alert>
-        ) : !items ? (
+        ) : !list ? (
           <ListSkeleton />
-        ) : items.length === 0 ? (
+        ) : list.length === 0 ? (
           <Empty />
         ) : (
           <ul className="flex animate-rise flex-col gap-2" aria-label="Мої метчі">
-            {items.map((m) => (
+            {list.map((m) => (
               <li key={m.id}>
                 <MatchRow match={m} />
               </li>

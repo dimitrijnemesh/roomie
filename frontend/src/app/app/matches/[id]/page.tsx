@@ -1,9 +1,20 @@
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/AppShell";
+import { Suspense } from "react";
+import { PageLoading } from "@/components/AppShell";
+import { Chat } from "./Chat";
 
 export const metadata: Metadata = { title: "Чат — Roomie" };
 
-// The real-time chat comes in KAN-48, once the chat backend (KAN-56, KAN-57) is merged.
-export default function ChatPage() {
-  return <ComingSoon title="Чат" text="Листування з’явиться зовсім скоро. Поки що можна повернутися до списку метчів." />;
+// The match id is known only at request time, so the chat streams in after the shell.
+export default function ChatPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <ChatFor params={params} />
+    </Suspense>
+  );
+}
+
+async function ChatFor({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <Chat matchId={id} />;
 }

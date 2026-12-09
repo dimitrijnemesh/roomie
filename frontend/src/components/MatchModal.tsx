@@ -68,8 +68,7 @@ export function MatchModal({
           <p className="mt-2 text-on-dark-2">Ти і {match.user.name} сподобались одне одному. Напиши першим!</p>
         </div>
         <div className="flex w-full flex-col gap-3">
-          {/* TODO(KAN-71): link to /app/matches/{match.id} when the chat page exists */}
-          <Link ref={primaryRef} href="/app/matches" className={buttonClass("primary", "w-full py-3.5")}>
+          <Link ref={primaryRef} href={`/app/matches/${match.id}`} className={buttonClass("primary", "w-full py-3.5")}>
             Написати
           </Link>
           <button type="button" onClick={onClose} className="rounded-full py-3 font-medium text-on-dark-2 transition-colors hover:text-white">
