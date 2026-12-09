@@ -5,7 +5,7 @@ import { findSpecialty } from '../config/academics';
 import { universityByEmail } from '../config/universities';
 import { removeFile, saveFile } from '../profile/photos.storage';
 import { orderedPair } from '../swipes/match-user';
-import { BOOSTS, DEMO_EMAIL, DEMO_PASSWORD, LIKES, MATCHES, STUDENTS, type DemoStudent } from './demo-data';
+import { BOOSTS, DEMO_EMAIL, DEMO_PASSWORD, LIKES, MATCHES, MESSAGES, STUDENTS, type DemoStudent } from './demo-data';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PALETTE = ['#3CCB98', '#0F7A5F', '#8FE3C0', '#12302A', '#E8F7F1'];
@@ -14,6 +14,7 @@ export interface SeedSummary {
   users: number;
   photos: number;
   matches: number;
+  messages: number;
   likes: number;
   boosts: number;
 }
@@ -23,7 +24,7 @@ const demoUsers = { OR: [{ email: DEMO_EMAIL }, { email: { startsWith: 'demo.' }
 
 /**
  * Replaces the demo accounts with a fresh set: removes the old ones (their photo files too) and
- * creates students with complete profiles, photos, matches, likes waiting for an answer and Boosts.
+ * creates students with complete profiles, photos, matches with chats, likes waiting for an answer and Boosts.
  * Safe to run again and again; other accounts stay untouched.
  */
 export async function seedDemo(prisma: PrismaClient, now = new Date()): Promise<SeedSummary> {
@@ -74,6 +75,8 @@ export async function seedDemo(prisma: PrismaClient, now = new Date()): Promise<
   }
 
   const id = (key: string) => ids.get(key)!;
+  const matchIds = new Map<string, string>();
+  const pairKey = (a: string, b: string) => orderedPair(id(a), id(b)).join(':');
   for (const [a, b] of MATCHES) {
     await prisma.swipe.createMany({
       data: [
@@ -82,15 +85,24 @@ export async function seedDemo(prisma: PrismaClient, now = new Date()): Promise<
       ],
     });
     const [userAId, userBId] = orderedPair(id(a), id(b));
-    await prisma.match.create({ data: { userAId, userBId } });
+    const match = await prisma.match.create({ data: { userAId, userBId, createdAt: new Date(now.getTime() - 2 * DAY_MS) } });
+    matchIds.set(pairKey(a, b), match.id);
   }
+
+  await prisma.message.createMany({
+    data: MESSAGES.map((m) => {
+      const matchId = matchIds.get(pairKey(m.from, m.to));
+      if (!matchId) throw new Error(`Seed: повідомлення ${m.from} → ${m.to}, але метчу між ними немає в MATCHES`);
+      const createdAt = new Date(now.getTime() - m.minutesAgo * 60_000);
+      return { matchId, authorId: id(m.from), text: m.text, createdAt, readAt: m.read ? new Date(createdAt.getTime() + 60_000) : null };
+    }),
+  });
   await prisma.swipe.createMany({ data: LIKES.map(([from, to]) => ({ fromId: id(from), toId: id(to), liked: true })) });
   await prisma.boost.createMany({
     data: BOOSTS.map(([key, days]) => ({ userId: id(key), plan: 'week', until: new Date(now.getTime() + days * DAY_MS) })),
   });
-  // TODO(KAN-73): a few messages in the demo matches once the chat tables are merged.
 
-  return { users: STUDENTS.length, photos, matches: MATCHES.length, likes: LIKES.length, boosts: BOOSTS.length };
+  return { users: STUDENTS.length, photos, matches: MATCHES.length, messages: MESSAGES.length, likes: LIKES.length, boosts: BOOSTS.length };
 }
 
 /** A simple avatar picture (no fonts needed): brand-coloured background and a person silhouette. */

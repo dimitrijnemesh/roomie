@@ -39,6 +39,12 @@ describe('npm run seed — дані для демо (e2e)', () => {
 
     const matches = await http().get('/matches').set(as).expect(200);
     expect(matches.body.length).toBeGreaterThanOrEqual(2);
+    // Taras wrote last and the demo account hasn't read it: the chat is on top with an unread counter.
+    expect(matches.body[0]).toMatchObject({ user: { name: 'Тарас' }, unread: 2, lastMessage: { mine: false } });
+    expect(matches.body[1].lastMessage).toMatchObject({ mine: true });
+
+    const chat = await http().get(`/matches/${matches.body[0].id}/messages`).set(as).expect(200);
+    expect(chat.body.items.length).toBeGreaterThanOrEqual(3);
 
     const maksym = await prisma.user.findUniqueOrThrow({ where: { email: 'demo.maksym@lpnu.ua' } });
     const like = await http().post('/swipes').set(as).send({ targetId: maksym.id, liked: true }).expect(201);
@@ -58,6 +64,7 @@ describe('npm run seed — дані для демо (e2e)', () => {
       photos: await prisma.photo.count(),
       swipes: await prisma.swipe.count(),
       matches: await prisma.match.count(),
+      messages: await prisma.message.count(),
       boosts: await prisma.boost.count(),
     });
     const before = await counts();

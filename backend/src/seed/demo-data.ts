@@ -103,6 +103,31 @@ export const LIKES: [string, string][] = [
   ['marta', 'viktoriia'],
 ];
 
+export interface DemoMessage {
+  from: string;
+  to: string;
+  text: string;
+  minutesAgo: number;
+  /** Read by `to`; unread ones show up as the unread counter in the match list. */
+  read: boolean;
+}
+
+/** Chats inside the MATCHES above, oldest first. Taras's last two messages wait unread for the demo account. */
+export const MESSAGES: DemoMessage[] = [
+  { from: 'me', to: 'taras', text: 'Привіт! Бачу, ти теж в ІКНІ. Ще шукаєш сусіда в гуртожиток?', minutesAgo: 180, read: true },
+  { from: 'taras', to: 'me', text: 'Привіт! Так, шукаю. Я в 8-му гуртожитку, там є вільне місце.', minutesAgo: 170, read: true },
+  { from: 'me', to: 'taras', text: 'Супер. Я рано лягаю, це ок?', minutesAgo: 160, read: true },
+  { from: 'taras', to: 'me', text: 'Ідеально, я теж. Можемо завтра після пар подивитись кімнату', minutesAgo: 20, read: false },
+  { from: 'taras', to: 'me', text: 'Близько 16:00 підходить?', minutesAgo: 19, read: false },
+
+  { from: 'andrii', to: 'me', text: 'Привіт, бачу ти шукаєш квартиру. Я на Центрі, бюджет до 5000', minutesAgo: 600, read: true },
+  { from: 'me', to: 'andrii', text: 'Привіт! Мені ближче гуртожиток, але подумаю. Дякую!', minutesAgo: 590, read: true },
+
+  { from: 'sofiia', to: 'olena', text: 'Привіт! Ти теж шукаєш сусідку?', minutesAgo: 1440, read: true },
+  { from: 'olena', to: 'sofiia', text: 'Так! Тільки я в гуртожиток хочу, а ти в квартиру', minutesAgo: 1430, read: true },
+  { from: 'nazar', to: 'yurii', text: 'Привіт, в якому ти гуртожитку?', minutesAgo: 300, read: false },
+];
+
 /** «Буст»: days from now — positive is active, negative has already ended. */
 export const BOOSTS: [string, number][] = [
   ['nazar', 5],

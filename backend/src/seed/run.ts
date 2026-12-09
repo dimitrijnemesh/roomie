@@ -19,7 +19,7 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     const s = await seedDemo(prisma);
-    console.log(`Готово: ${s.users} студентів, ${s.photos} фото, ${s.matches} метчі, ${s.likes} лайків без відповіді, ${s.boosts} Бусти.`);
+    console.log(`Готово: ${s.users} студентів, ${s.photos} фото, ${s.matches} метчі, ${s.messages} повідомлень, ${s.likes} лайків без відповіді, ${s.boosts} Бусти.`);
     console.log(`Вхід для демо: ${DEMO_EMAIL} / ${DEMO_PASSWORD} (такий самий пароль в усіх demo.*-акаунтів).`);
   } finally {
     await prisma.$disconnect();
