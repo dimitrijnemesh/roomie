@@ -146,4 +146,22 @@ describe('Чат: WebSocket (e2e)', () => {
     expect(await gone).toEqual({ matchId });
     expect(await ask(sa, 'message:send', { matchId, text: 'Ей?' })).toMatchObject({ error: { code: 'MATCH_NOT_FOUND' } });
   });
+
+  it('більше 20 повідомлень за 10 с — ack TOO_MANY_REQUESTS, зайве не зберігається; ліміт спільний для всіх вкладок', async () => {
+    const a = await user('u_a');
+    await user('u_b');
+    const matchId = (await prisma.match.create({ data: { userAId: 'u_a', userBId: 'u_b' } })).id;
+    const tab1 = await connect(a);
+    const tab2 = await connect(a);
+
+    for (let i = 0; i < 10; i++) {
+      expect(await ask(tab1, 'message:send', { matchId, text: `#${i}` })).toMatchObject({ text: `#${i}` });
+      expect(await ask(tab2, 'message:send', { matchId, text: `#${i}b` })).toMatchObject({ text: `#${i}b` });
+    }
+    expect(await ask(tab1, 'message:send', { matchId, text: 'забагато' })).toEqual({
+      error: { code: 'TOO_MANY_REQUESTS', message: expect.any(String) },
+    });
+    expect(await ask(tab2, 'message:send', { matchId, text: 'і тут' })).toMatchObject({ error: { code: 'TOO_MANY_REQUESTS' } });
+    expect(await prisma.message.count({ where: { matchId } })).toBe(20);
+  });
 });

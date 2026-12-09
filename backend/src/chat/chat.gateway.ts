@@ -16,6 +16,7 @@ import { MatchEvents, MatchNewEvent, MatchRemovedEvent } from '../swipes/match-e
 import { ChatEvents, MessageReadEvent } from './chat-events';
 import { ChatService } from './chat.service';
 import { MessageDto, ReadResultDto } from './dto/message.dto';
+import { SlidingWindowLimit } from './send-rate-limit';
 
 /** Every socket of a user joins this room, so events reach all their tabs and devices. */
 export const userRoom = (userId: string) => `user:${userId}`;
@@ -54,6 +55,8 @@ function matchIdOf(body: unknown): string {
  * acknowledgement callback with the result or `{error: {code, message}}`.
  * Server → client: `ready` (rooms joined — the chat is live), `message:new`, `message:read`, `typing`,
  * `match:new`, `match:removed`.
+ * `message:send` is limited to 20 messages per 10 s per user (send-rate-limit.ts); over it the ack is
+ * `{error: {code: 'TOO_MANY_REQUESTS'}}`.
  */
 @WebSocketGateway({ cors: { origin: corsOrigin, credentials: true } })
 export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnModuleInit, OnModuleDestroy {
@@ -61,6 +64,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnModule
   server: Server;
 
   private readonly logger = new Logger(ChatGateway.name);
+  private readonly sendLimit = new SlidingWindowLimit();
 
   constructor(
     private readonly jwt: JwtService,
@@ -99,6 +103,9 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnModule
 
   @SubscribeMessage('message:send')
   onSend(@ConnectedSocket() client: Socket, @MessageBody() body: unknown): Promise<MessageDto | WsError> {
+    if (!this.sendLimit.allow(userIdOf(client))) {
+      return Promise.resolve({ error: { code: 'TOO_MANY_REQUESTS', message: 'Забагато повідомлень підряд — зачекай кілька секунд' } });
+    }
     // ChatService emits `message:new`; onMessageNew below sends it to the room, the sender included.
     return this.reply(() => this.chat.send(userIdOf(client), matchIdOf(body), (body as { text?: unknown }).text));
   }
