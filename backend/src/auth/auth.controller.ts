@@ -4,6 +4,8 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { User } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import { ApiAuthErrors, ApiErrorExamples, COMMON_ERRORS } from '../common/swagger/api-error-examples';
+import { AUTH_ERRORS as E } from './auth.examples';
 import { AuthService } from './auth.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
@@ -12,7 +14,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResendCodeDto } from './dto/resend-code.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
-import { ApiErrorDto, AuthResultDto, DeletedDto, SentDto, UserDto } from './dto/responses.dto';
+import { AuthResultDto, DeletedDto, SentDto, UserDto } from './dto/responses.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 
@@ -26,9 +28,10 @@ export class AuthController {
   @Post('register')
   @ApiOperation({ summary: 'Реєстрація', description: 'Створює користувача і надсилає 6-значний код на пошту.' })
   @ApiResponse({ status: 201, type: SentDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'EMAIL_NOT_STUDENT · WEAK_PASSWORD · INVALID_NAME' })
-  @ApiResponse({ status: 409, type: ApiErrorDto, description: 'EMAIL_TAKEN' })
-  @ApiResponse({ status: 503, type: ApiErrorDto, description: 'MAIL_SEND_FAILED — лист не надіслано, можна одразу спробувати ще раз' })
+  @ApiErrorExamples(400, E.emailNotStudent, E.weakPassword, E.invalidName)
+  @ApiErrorExamples(409, E.emailTaken)
+  @ApiErrorExamples(429, E.resendTooSoon, COMMON_ERRORS.tooManyRequests)
+  @ApiErrorExamples(503, E.mailFailed)
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
   }
@@ -39,8 +42,8 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Підтвердження пошти', description: 'Перевіряє код і повертає JWT.' })
   @ApiResponse({ status: 200, type: AuthResultDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'CODE_INVALID · CODE_EXPIRED' })
-  @ApiResponse({ status: 429, type: ApiErrorDto, description: 'TOO_MANY_ATTEMPTS' })
+  @ApiErrorExamples(400, E.codeFormat, E.codeWrong, E.codeExpired, E.emailNotStudent)
+  @ApiErrorExamples(429, E.tooManyAttempts, COMMON_ERRORS.tooManyRequests)
   verifyEmail(@Body() dto: VerifyEmailDto) {
     return this.auth.verifyEmail(dto);
   }
@@ -51,10 +54,10 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Надіслати код ще раз', description: 'Не частіше ніж раз на 60 секунд.' })
   @ApiResponse({ status: 200, type: SentDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'ALREADY_VERIFIED' })
-  @ApiResponse({ status: 404, type: ApiErrorDto, description: 'USER_NOT_FOUND' })
-  @ApiResponse({ status: 429, type: ApiErrorDto, description: 'RESEND_TOO_SOON' })
-  @ApiResponse({ status: 503, type: ApiErrorDto, description: 'MAIL_SEND_FAILED — лист не надіслано, можна одразу спробувати ще раз' })
+  @ApiErrorExamples(400, E.alreadyVerified, E.emailNotStudent)
+  @ApiErrorExamples(404, E.emailUnknown)
+  @ApiErrorExamples(429, E.resendTooSoon, COMMON_ERRORS.tooManyRequests)
+  @ApiErrorExamples(503, E.mailFailed)
   resendCode(@Body() dto: ResendCodeDto) {
     return this.auth.resendCode(dto.email);
   }
@@ -65,8 +68,9 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Вхід' })
   @ApiResponse({ status: 200, type: AuthResultDto })
-  @ApiResponse({ status: 401, type: ApiErrorDto, description: 'INVALID_CREDENTIALS — невірна пошта або пароль (одне повідомлення для обох)' })
-  @ApiResponse({ status: 403, type: ApiErrorDto, description: 'EMAIL_NOT_VERIFIED — фронт веде на /verify' })
+  @ApiErrorExamples(401, E.invalidCredentials)
+  @ApiErrorExamples(403, E.emailNotVerified)
+  @ApiErrorExamples(429, COMMON_ERRORS.tooManyRequests)
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
   }
@@ -82,13 +86,9 @@ export class AuthController {
       'Фронт має зберегти новий `accessToken` з відповіді.',
   })
   @ApiResponse({ status: 200, type: AuthResultDto, description: 'Новий токен' })
-  @ApiResponse({
-    status: 400,
-    type: ApiErrorDto,
-    description: 'WRONG_PASSWORD (field: currentPassword) · WEAK_PASSWORD · SAME_PASSWORD (field: newPassword)',
-  })
-  @ApiResponse({ status: 401, type: ApiErrorDto, description: 'UNAUTHORIZED · TOKEN_INVALID' })
-  @ApiResponse({ status: 429, type: ApiErrorDto, description: 'Забагато запитів' })
+  @ApiErrorExamples(400, E.wrongCurrentPassword, E.weakNewPassword, E.samePassword)
+  @ApiAuthErrors()
+  @ApiErrorExamples(429, COMMON_ERRORS.tooManyRequests)
   changePassword(@CurrentUser() user: User, @Body() dto: ChangePasswordDto) {
     return this.auth.changePassword(user, dto);
   }
@@ -104,7 +104,8 @@ export class AuthController {
       'Якщо пошта є й підтверджена — приходить лист «Відновлення пароля» з 6-значним кодом (не частіше ніж раз на 60 с).',
   })
   @ApiResponse({ status: 200, type: SentDto })
-  @ApiResponse({ status: 429, type: ApiErrorDto, description: 'Забагато запитів' })
+  @ApiErrorExamples(400, E.emailNotStudent)
+  @ApiErrorExamples(429, COMMON_ERRORS.tooManyRequests)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.auth.forgotPassword(dto);
   }
@@ -119,8 +120,8 @@ export class AuthController {
       'Код діє 10 хвилин, 5 спроб. Після зміни всі старі токени недійсні; у відповіді — новий токен (користувач одразу залогінений).',
   })
   @ApiResponse({ status: 200, type: AuthResultDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'CODE_INVALID · CODE_EXPIRED · WEAK_PASSWORD' })
-  @ApiResponse({ status: 429, type: ApiErrorDto, description: 'TOO_MANY_ATTEMPTS · забагато запитів' })
+  @ApiErrorExamples(400, E.codeFormat, E.codeWrong, E.codeExpired, E.weakNewPassword)
+  @ApiErrorExamples(429, E.tooManyAttempts, COMMON_ERRORS.tooManyRequests)
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.auth.resetPassword(dto);
   }
@@ -130,8 +131,8 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Змінити ім’я' })
   @ApiResponse({ status: 200, type: UserDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'INVALID_NAME' })
-  @ApiResponse({ status: 401, type: ApiErrorDto, description: 'UNAUTHORIZED · TOKEN_INVALID' })
+  @ApiErrorExamples(400, E.invalidName)
+  @ApiAuthErrors()
   updateMe(@CurrentUser() user: User, @Body() dto: UpdateMeDto) {
     return this.auth.updateMe(user, dto);
   }
@@ -146,8 +147,8 @@ export class AuthController {
       'Назавжди: користувач, анкета, фото (і файли), коди. Потрібен поточний пароль. Після цього на ту саму пошту можна зареєструватися знову.',
   })
   @ApiResponse({ status: 200, type: DeletedDto })
-  @ApiResponse({ status: 400, type: ApiErrorDto, description: 'WRONG_PASSWORD (field: password)' })
-  @ApiResponse({ status: 401, type: ApiErrorDto, description: 'UNAUTHORIZED · TOKEN_INVALID' })
+  @ApiErrorExamples(400, E.wrongPassword)
+  @ApiAuthErrors()
   deleteMe(@CurrentUser() user: User, @Body() dto: DeleteAccountDto) {
     return this.auth.deleteAccount(user, dto);
   }
@@ -156,7 +157,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Поточний користувач' })
   @ApiResponse({ status: 200, type: UserDto })
-  @ApiResponse({ status: 401, type: ApiErrorDto, description: 'UNAUTHORIZED · TOKEN_INVALID' })
+  @ApiAuthErrors()
   me(@CurrentUser() user: User) {
     return this.auth.toUserDto(user);
   }
