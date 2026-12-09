@@ -93,14 +93,19 @@ export class SwipesService {
     );
   }
 
-  /** Removes my match; its messages go with it (cascade on matchId). Both swipes stay, so the pair won't meet again in the feed. */
+  /**
+   * Removes my match; its messages go with it (cascade on matchId). Both swipes stay, so the pair won't meet again in the feed.
+   * If both people unmatch at the same moment, one gets 204 and the other 404, never a server error.
+   */
   async remove(me: User, matchId: string): Promise<void> {
     const match = await this.prisma.match.findUnique({ where: { id: matchId } });
     if (!match) throw new ApiException(404, 'MATCH_NOT_FOUND', 'Такого метчу немає');
     if (match.userAId !== me.id && match.userBId !== me.id) {
       throw new ApiException(403, 'NOT_YOUR_MATCH', 'Це не твій метч');
     }
-    await this.prisma.match.delete({ where: { id: matchId } });
+    // deleteMany doesn't throw when the row is already gone: the other person may have removed it a moment ago.
+    const { count } = await this.prisma.match.deleteMany({ where: { id: matchId } });
+    if (count === 0) throw new ApiException(404, 'MATCH_NOT_FOUND', 'Такого метчу немає');
     this.events.emitMatchRemoved({ matchId, userIds: [match.userAId, match.userBId] });
   }
 }
