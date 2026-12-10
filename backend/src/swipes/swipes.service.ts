@@ -35,6 +35,13 @@ export class SwipesService {
     const match = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${userAId}:${userBId}`}))`;
 
+      // Checked under the pair lock: a block (ModerationService) takes the same lock, so no match slips past it.
+      const blocked = await tx.block.findFirst({
+        where: { OR: [{ fromId: me.id, userId: target.id }, { fromId: target.id, userId: me.id }] },
+        select: { fromId: true },
+      });
+      if (blocked) throw new ApiException(404, 'USER_NOT_FOUND', 'Такого користувача немає', 'targetId');
+
       const already = await tx.swipe.findUnique({ where: { fromId_toId: { fromId: me.id, toId: target.id } } });
       if (already) throw new ApiException(409, 'ALREADY_SWIPED', 'Ти вже свайпнув цю людину', 'targetId');
 
@@ -51,33 +58,54 @@ export class SwipesService {
   }
 
   /**
-   * My matches, newest activity first. Until the messages table exists (KAN-55) the activity
-   * is the time of the match, there is no last message and nothing is unread.
+   * My matches with the last message and how many of the other person's messages I haven't read.
+   * Sorted by the newest activity: the last message, or the match itself while nobody has written.
    */
   async list(me: User): Promise<MatchListItemDto[]> {
     const matches = await this.prisma.match.findMany({
       where: { OR: [{ userAId: me.id }, { userBId: me.id }] },
-      include: { userA: { select: MATCH_USER_SELECT }, userB: { select: MATCH_USER_SELECT } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      include: {
+        userA: { select: MATCH_USER_SELECT },
+        userB: { select: MATCH_USER_SELECT },
+        messages: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { text: true, createdAt: true, authorId: true },
+        },
+        _count: { select: { messages: { where: { authorId: { not: me.id }, readAt: null } } } },
+      },
     });
 
-    return matches.map((m) => ({
-      id: m.id,
-      user: toMatchUser(m.userAId === me.id ? m.userB : m.userA),
-      createdAt: m.createdAt,
-      lastActivityAt: m.createdAt,
-      lastMessage: null,
-      unread: 0,
-    }));
+    const items: MatchListItemDto[] = matches.map((m) => {
+      const last = m.messages[0];
+      return {
+        id: m.id,
+        user: toMatchUser(m.userAId === me.id ? m.userB : m.userA),
+        createdAt: m.createdAt,
+        lastActivityAt: last?.createdAt ?? m.createdAt,
+        lastMessage: last ? { text: last.text, createdAt: last.createdAt, mine: last.authorId === me.id } : null,
+        unread: m._count.messages,
+      };
+    });
+    // The database can't sort by "last message or match time", so sort here; equal times keep a stable order by id.
+    return items.sort(
+      (a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
   }
 
-  /** Removes my match; its messages go with it (cascade on matchId). Both swipes stay, so the pair won't meet again in the feed. */
+  /**
+   * Removes my match; its messages go with it (cascade on matchId). Both swipes stay, so the pair won't meet again in the feed.
+   * If both people unmatch at the same moment, one gets 204 and the other 404, never a server error.
+   */
   async remove(me: User, matchId: string): Promise<void> {
     const match = await this.prisma.match.findUnique({ where: { id: matchId } });
     if (!match) throw new ApiException(404, 'MATCH_NOT_FOUND', 'Такого метчу немає');
     if (match.userAId !== me.id && match.userBId !== me.id) {
       throw new ApiException(403, 'NOT_YOUR_MATCH', 'Це не твій метч');
     }
-    await this.prisma.match.delete({ where: { id: matchId } });
+    // deleteMany doesn't throw when the row is already gone: the other person may have removed it a moment ago.
+    const { count } = await this.prisma.match.deleteMany({ where: { id: matchId } });
+    if (count === 0) throw new ApiException(404, 'MATCH_NOT_FOUND', 'Такого метчу немає');
+    this.events.emitMatchRemoved({ matchId, userIds: [match.userAId, match.userBId] });
   }
 }

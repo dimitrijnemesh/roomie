@@ -6,7 +6,7 @@ import { universityByEmail } from '../config/universities';
 import { PrismaService } from '../prisma/prisma.service';
 import { PhotoDto, ProfileDto } from './dto/profile.dto';
 import { HabitsDto, LookingDto, UpdateProfileDto } from './dto/update-profile.dto';
-import { MAX_AGE, MIN_AGE, ageFrom, parseBirthDate } from './age';
+import { MAX_AGE, MIN_AGE, ageFrom, isAllowedAge, parseBirthDate } from './age';
 import { PhotosService } from './photos.service';
 
 type ProfileData = Partial<
@@ -167,8 +167,7 @@ export class ProfileService {
       if (!date || date > new Date()) {
         throw new ApiException(400, 'VALIDATION_ERROR', 'Такої дати не існує — перевір день і місяць', 'birthDate');
       }
-      const age = ageFrom(date);
-      if (age < MIN_AGE || age > MAX_AGE) {
+      if (!isAllowedAge(ageFrom(date))) {
         throw new ApiException(400, 'VALIDATION_ERROR', `Roomie — для студентів від ${MIN_AGE} до ${MAX_AGE} років`, 'birthDate');
       }
       data.birthDate = date;

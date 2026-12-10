@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
-import { Brand, Spinner } from "@/components/ui";
-import { authApi, boostApi, profileApi, type BoostStatus, type Profile, type User } from "@/lib/api";
+import { RealtimeProvider, useRealtime } from "@/components/Realtime";
+import { Alert, Brand, Button, Spinner } from "@/components/ui";
+import { ApiError, authApi, boostApi, profileApi, type BoostStatus, type Profile, type User } from "@/lib/api";
 import { formatBoostUntil } from "@/lib/boost";
-import { clearToken, getToken } from "@/lib/session";
+import { closeSocket } from "@/lib/chat";
+import { clearToken, getToken, subscribeAuth } from "@/lib/session";
 
 type AppState = {
   user: User;
@@ -58,6 +60,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [boost, setBoost] = useState<BoostStatus | null>(null);
+  /** The API couldn't be reached — show a retry instead of logging the user out. */
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const loggingOut = useRef(false);
 
   // Logged-in users with a finished profile only.
   useEffect(() => {
@@ -65,14 +71,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     Promise.all([authApi.me(), profileApi.get()])
       .then(([u, p]) => {
         if (!u.onboarded) return router.replace("/onboarding");
+        setLoadError(undefined);
         setUser(u);
         setProfile(p);
         // The Boost status only decorates the menu: if it fails, the app still works.
         boostApi.status().then(setBoost, () => undefined);
       })
-      .catch(() => {
-        clearToken();
-        router.replace("/login");
+      .catch((e) => {
+        // 401 already cleared the token (see `request`); anything else is the network or the server.
+        if (e instanceof ApiError && e.status === 401) return;
+        setLoadError(e instanceof ApiError ? e.message : "Не вдалося завантажити, спробуй ще раз");
       });
     // Next (cacheComponents) keeps state when you leave — don't show a previous user's data next time.
     return () => {
@@ -80,9 +88,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setProfile(null);
       setBoost(null);
     };
-  }, [router]);
+  }, [router, attempt]);
+
+  // The token is gone (logged out in another tab, or the API said it's no longer valid) → to /login.
+  useEffect(
+    () =>
+      subscribeAuth(() => {
+        if (getToken() || loggingOut.current) return;
+        closeSocket();
+        router.replace("/login");
+      }),
+    [router],
+  );
 
   const logout = useCallback(() => {
+    loggingOut.current = true;
+    closeSocket();
     clearToken();
     router.push("/");
   }, [router]);
@@ -92,46 +113,71 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The page is always rendered (Next validates it); until the user is loaded it shows <PageLoading />.
   return (
     <AppContext.Provider value={ready ? { user, profile, boost, setUser, setProfile, setBoost, logout } : null}>
-      <div className="flex min-h-dvh flex-col">
-        {ready && (
-          <header className="sticky top-0 z-30 border-b border-line/60 bg-white/95 backdrop-blur">
-            <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
-              <Brand size={36} href="/app" />
-              <nav aria-label="Розділи" className="hidden flex-1 justify-center gap-1 sm:flex">
-                {NAV.map((item) => (
-                  <NavLink key={item.href} {...item} variant="top" />
-                ))}
-              </nav>
-              <ProfileMenu name={user.name} photo={profile.photos[0]?.url} boost={boost} onLogout={logout} />
-            </div>
-          </header>
-        )}
+      {/* New messages and matches for the whole app: badge, toasts, tab title */}
+      <RealtimeProvider me={ready ? user.id : null}>
+        <div className="flex min-h-dvh flex-col">
+          {ready && (
+            <header className="sticky top-0 z-30 border-b border-line/60 bg-white/95 backdrop-blur">
+              <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
+                <Brand size={36} href="/app" />
+                <nav aria-label="Розділи" className="hidden flex-1 justify-center gap-1 sm:flex">
+                  {NAV.map((item) => (
+                    <NavLink key={item.href} {...item} variant="top" />
+                  ))}
+                </nav>
+                <ProfileMenu name={user.name} photo={profile.photos[0]?.url} boost={boost} onLogout={logout} />
+              </div>
+            </header>
+          )}
 
-        {/* Extra bottom space on phones so the bottom bar doesn't cover the page */}
-        <div className="flex flex-1 flex-col pb-20 sm:pb-0">{children}</div>
+          {/* Extra bottom space on phones so the bottom bar doesn't cover the page */}
+          <div className="flex flex-1 flex-col pb-20 sm:pb-0">
+            {loadError && !ready ? (
+              <main className="mx-auto w-full max-w-md px-4 py-16">
+                <Alert
+                  action={
+                    <Button
+                      onClick={() => {
+                        setLoadError(undefined);
+                        setAttempt((n) => n + 1);
+                      }}
+                      className="px-5 py-2"
+                    >
+                      Спробувати ще раз
+                    </Button>
+                  }
+                >
+                  {loadError}
+                </Alert>
+              </main>
+            ) : (
+              children
+            )}
+          </div>
 
-        {ready && (
-          <nav
-            aria-label="Розділи"
-            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line/60 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
-          >
-            {NAV.map((item) => (
-              <NavLink key={item.href} {...item} variant="bottom" />
-            ))}
-            <NavLink
-              href="/app/profile"
-              label="Профіль"
-              variant="bottom"
-              icon={
-                <>
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 21a8 8 0 0 1 16 0" />
-                </>
-              }
-            />
-          </nav>
-        )}
-      </div>
+          {ready && (
+            <nav
+              aria-label="Розділи"
+              className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line/60 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+            >
+              {NAV.map((item) => (
+                <NavLink key={item.href} {...item} variant="bottom" />
+              ))}
+              <NavLink
+                href="/app/profile"
+                label="Профіль"
+                variant="bottom"
+                icon={
+                  <>
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 21a8 8 0 0 1 16 0" />
+                  </>
+                }
+              />
+            </nav>
+          )}
+        </div>
+      </RealtimeProvider>
     </AppContext.Provider>
   );
 }
@@ -148,7 +194,20 @@ function NavLink({
   variant: "top" | "bottom";
 }) {
   const pathname = usePathname();
+  const { unread } = useRealtime();
   const active = href === "/app" ? pathname === "/app" : pathname.startsWith(href);
+  // Unread messages show on «Метчі» only.
+  const count = href === "/app/matches" && unread > 0 ? (unread > 99 ? "99+" : String(unread)) : null;
+  const badge = count && (
+    <span
+      className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-mint px-1.5 text-xs font-bold text-ink ${
+        variant === "bottom" ? "absolute -right-2.5 -top-1.5 border-2 border-white" : ""
+      }`}
+      aria-label={`${count} непрочитаних`}
+    >
+      {count}
+    </span>
+  );
   const svg = (
     <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {icon}
@@ -162,7 +221,10 @@ function NavLink({
         aria-current={active ? "page" : undefined}
         className={`flex flex-col items-center gap-1 py-2.5 text-xs font-medium ${active ? "text-mint-dark" : "text-muted"}`}
       >
-        {svg}
+        <span className="relative">
+          {svg}
+          {badge}
+        </span>
         {label}
       </Link>
     );
@@ -177,6 +239,7 @@ function NavLink({
     >
       {svg}
       {label}
+      {badge}
     </Link>
   );
 }

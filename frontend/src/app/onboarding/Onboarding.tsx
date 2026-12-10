@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Brand, Button, Spinner, SuccessOverlay } from "@/components/ui";
-import { authApi, profileApi, type Profile } from "@/lib/api";
+import { Alert, Brand, Button, Spinner, SuccessOverlay } from "@/components/ui";
+import { ApiError, authApi, profileApi, type Profile } from "@/lib/api";
 import { wait } from "@/lib/motion";
 import { findSpecialty } from "@/lib/academics";
 import { habitsComplete, lookingComplete, universityName } from "@/lib/profile";
-import { clearToken, getToken } from "@/lib/session";
+import { clearToken, getToken, subscribeAuth } from "@/lib/session";
 import { StepAbout, StepHabits, StepLooking, StepPhotos, StepStudy } from "./steps";
 
 const STEPS = [
@@ -33,6 +33,8 @@ export function Onboarding() {
   const [email, setEmail] = useState("");
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Logged-in users only; a finished profile goes straight to the app.
@@ -41,19 +43,25 @@ export function Onboarding() {
     Promise.all([authApi.me(), profileApi.get()])
       .then(([user, p]) => {
         if (p.onboarded) return router.replace("/app");
+        setLoadError(undefined);
         setEmail(user.email);
         setProfile(p);
         setStep(firstIncompleteStep(p));
       })
-      .catch(() => {
-        clearToken();
-        router.replace("/login");
+      .catch((e) => {
+        // 401 cleared the token (see `request`) and the listener below goes to /login; otherwise offer a retry.
+        if (e instanceof ApiError && e.status === 401) return;
+        setLoadError(e instanceof ApiError ? e.message : "Не вдалося завантажити анкету, спробуй ще раз");
       });
     return () => {
       setProfile(null);
       setDone(false);
     };
-  }, [router]);
+  }, [router, attempt]);
+
+  // Token gone (logged out in another tab, or no longer valid) → to /login.
+  const loggingOut = useRef(false);
+  useEffect(() => subscribeAuth(() => !getToken() && !loggingOut.current && router.replace("/login")), [router]);
 
   function go(next: number) {
     setStep(next);
@@ -76,8 +84,33 @@ export function Onboarding() {
   }
 
   function logout() {
+    loggingOut.current = true;
     clearToken();
     router.push("/");
+  }
+
+  if (!profile && loadError) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-md items-center px-4">
+        <div className="w-full">
+          <Alert
+            action={
+              <Button
+                onClick={() => {
+                  setLoadError(undefined);
+                  setAttempt((n) => n + 1);
+                }}
+                className="px-5 py-2"
+              >
+                Спробувати ще раз
+              </Button>
+            }
+          >
+            {loadError}
+          </Alert>
+        </div>
+      </main>
+    );
   }
 
   if (!profile) {

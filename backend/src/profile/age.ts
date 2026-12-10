@@ -2,6 +2,11 @@
 export const MIN_AGE = 16;
 export const MAX_AGE = 60;
 
+/** Whether a student of this age may use Roomie: 16–60, both ends included. The one place this rule lives. */
+export function isAllowedAge(age: number): boolean {
+  return age >= MIN_AGE && age <= MAX_AGE;
+}
+
 /** Full years between a date of birth and today (UTC dates, birthday counts on the day itself). */
 export function ageFrom(birth: Date, today = new Date()): number {
   let age = today.getUTCFullYear() - birth.getUTCFullYear();

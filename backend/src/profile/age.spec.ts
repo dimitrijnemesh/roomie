@@ -1,4 +1,4 @@
-import { MAX_AGE, MIN_AGE, ageFrom, parseBirthDate } from './age';
+import { MAX_AGE, MIN_AGE, ageFrom, isAllowedAge, parseBirthDate } from './age';
 
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
@@ -35,7 +35,8 @@ describe('parseBirthDate', () => {
 });
 
 describe('межі віку', () => {
-  const allowed = (age: number) => age >= MIN_AGE && age <= MAX_AGE;
+  // The real rule from age.ts (ProfileService uses it too), not a copy of the condition.
+  const allowed = isAllowedAge;
   const today = day('2026-12-02');
 
   it('рівно 16 і рівно 60 проходять, 15 і 61 — ні', () => {

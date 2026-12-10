@@ -1,6 +1,7 @@
-import { getToken } from "./session";
+import { clearToken, getToken } from "./session";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+/** The API host; the chat socket connects to the same one. */
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 export class ApiError extends Error {
   constructor(
@@ -35,6 +36,9 @@ export async function request<T>(path: string, init: { method?: string; body?: u
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const e = data?.error;
+    // The token is no longer valid (password changed elsewhere, account deleted, expired): log out here too.
+    // AppShell / Onboarding watch the token and send the user to /login.
+    if (init.auth && res.status === 401) clearToken();
     throw new ApiError(res.status, e?.code ?? "ERROR", e?.message ?? "Щось пішло не так, спробуй ще раз", e?.field);
   }
   return data as T;
@@ -125,6 +129,7 @@ async function upload<T>(path: string, field: string, file: Blob, filename: stri
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const e = data?.error;
+    if (res.status === 401) clearToken();
     throw new ApiError(res.status, e?.code ?? "ERROR", e?.message ?? "Не вдалося завантажити фото", e?.field);
   }
   return data as T;

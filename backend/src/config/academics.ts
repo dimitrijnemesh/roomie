@@ -1,6 +1,6 @@
 // Faculties → specialties → programs of the allowed universities.
 // Generated from the official 2025 admission lists (vstup.osvita.ua); the same file is in frontend/src/lib.
-import data from './academics.json';
+import data from './academics.data.json';
 
 export type Specialty = { name: string; programs: string[] };
 export type Faculty = { name: string; short?: string; specialties: Specialty[] };
