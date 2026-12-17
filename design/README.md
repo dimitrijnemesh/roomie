@@ -11,10 +11,18 @@
 | Лендинг | `/` | ![Лендинг](screens/01-landing.png) | <img src="screens/04-landing-mobile.png" alt="Лендинг на телефоні" width="240"> |
 | Реєстрація | `/register` | ![Реєстрація](screens/02-register.png) | <img src="screens/05-register-mobile.png" alt="Реєстрація на телефоні" width="240"> |
 | Вхід | `/login` | ![Вхід](screens/03-login.png) | <img src="screens/06-login-mobile.png" alt="Вхід на телефоні" width="240"> |
+| Код з пошти | `/verify` | ![Код з пошти](screens/07-verify.png) | <img src="screens/07-verify-mobile.png" alt="Код з пошти на телефоні" width="240"> |
+| Анкета (крок 1 з 5) | `/onboarding` | ![Анкета](screens/08-onboarding.png) | <img src="screens/08-onboarding-mobile.png" alt="Анкета на телефоні" width="240"> |
+| Стрічка | `/app` | ![Стрічка](screens/09-feed.png) | <img src="screens/09-feed-mobile.png" alt="Стрічка на телефоні" width="240"> |
+| Метчі | `/app/matches` | ![Метчі](screens/10-matches.png) | <img src="screens/10-matches-mobile.png" alt="Метчі на телефоні" width="240"> |
+| Чат | `/app/matches/:id` | ![Чат](screens/11-chat.png) | <img src="screens/11-chat-mobile.png" alt="Чат на телефоні" width="240"> |
+| Моя анкета | `/app/profile` | ![Моя анкета](screens/12-profile.png) | <img src="screens/12-profile-mobile.png" alt="Моя анкета на телефоні" width="240"> |
+| Налаштування | `/app/settings` | ![Налаштування](screens/13-settings.png) | <img src="screens/13-settings-mobile.png" alt="Налаштування на телефоні" width="240"> |
+| Буст | `/app/boost` | ![Буст](screens/14-boost.png) | <img src="screens/14-boost-mobile.png" alt="Буст на телефоні" width="240"> |
 
 Мобільні скріни зроблені з шириною екрана 390 px (як iPhone 12/13/14).
 
-Екрани «Код з пошти» (`/verify`), «Анкета» (`/onboarding`) і «Моя анкета» (`/app/profile`) відкриваються лише після реєстрації через бекенд, тому їхні скріншоти додамо разом зі стрічкою (`/app`) і чатом, коли ці частини запрацюють.
+Скріни 07–14 зняті з локального запуску на демо-даних (`npm run seed`): на них демо-користувачі Софія й Максим без справжніх фото.
 
 ## Кольори
 
